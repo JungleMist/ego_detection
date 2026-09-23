@@ -18,6 +18,7 @@ from pathlib import Path
 
 from .data import dataset_fingerprint, load_coco, validate_dataset, write_clean_train
 from .predictions import validate_predictions
+from .runs import invocation, new_run_dir, pipeline_name, timestamp
 from .submission import export_submission
 
 
@@ -136,6 +137,7 @@ def set_head_classes(config: dict, path: str, count: int) -> None:
 def prepare(config_path: Path, run_dir: Path, num_gpus: int, data_root: Path = DATA_ROOT) -> Path:
     if num_gpus < 1:
         raise ValueError("num_gpus must be positive")
+    started_at = timestamp()
     config_path, run_dir, data_root = config_path.resolve(), run_dir.resolve(), data_root.resolve()
     if run_dir.exists():
         raise FileExistsError(f"run directory already exists: {run_dir}")
@@ -179,7 +181,7 @@ def prepare(config_path: Path, run_dir: Path, num_gpus: int, data_root: Path = D
     cfg.dump(str(run_dir / "config.py"))
     (run_dir / "environment.txt").write_text(environment_text(), encoding="utf-8")
     (run_dir / "git.txt").write_text(f"commit: {_git('rev-parse', 'HEAD')}\nstatus:\n{_git('status', '--short')}\n", encoding="utf-8")
-    (run_dir / "command.txt").write_text(shlex.join(sys.argv) + "\n", encoding="utf-8")
+    (run_dir / "command.txt").write_text(invocation() + "\n", encoding="utf-8")
     fingerprints = dataset_fingerprint(data_root)
     if dropped:
         fingerprints["derived_data/train.json"] = hashlib.sha256(train_annotations.read_bytes()).hexdigest()
@@ -189,7 +191,20 @@ def prepare(config_path: Path, run_dir: Path, num_gpus: int, data_root: Path = D
                             text=True, capture_output=True, check=True)
     (run_dir / "environment-lock.txt").write_text(frozen.stdout, encoding="utf-8")
     seed = cfg.randomness.seed if "randomness" in cfg else None
+    parameters = {"config_source": str(config_path), "data_root": str(data_root),
+                  "gpu_count": num_gpus, "seed": seed,
+                  "max_epochs": cfg.train_cfg.max_epochs,
+                  "per_gpu_batch_size": cfg.train_dataloader.batch_size,
+                  "global_batch_size": num_gpus * cfg.train_dataloader.batch_size,
+                  "train_num_workers": cfg.train_dataloader.num_workers,
+                  "optimizer": dict(cfg.optim_wrapper.optimizer),
+                  "param_scheduler": cfg.param_scheduler}
+    _write_json(run_dir / "parameters.json", parameters)
     manifest = {"experiment_id": run_dir.name, "stage": "baseline", "model": config_path.stem,
+                "pipeline": pipeline_name(config_path), "run_dir": str(run_dir),
+                "started_at": started_at, "updated_at": timestamp(),
+                "history": [{"status": "prepared", "at": timestamp()}],
+                "invocation": invocation(), "parameters": "parameters.json",
                 "config_source": str(config_path), "config_snapshot": "config.py", "seed": seed,
                 "dataset": {"train": str(train_annotations), "val": str(data_root / "val.json"),
                             "test": str(data_root / "test.json")},
@@ -204,6 +219,11 @@ def prepare(config_path: Path, run_dir: Path, num_gpus: int, data_root: Path = D
 def _manifest(run_dir: Path, **updates) -> None:
     path = run_dir / "manifest.json"
     value = json.loads(path.read_text(encoding="utf-8"))
+    if "status" in updates:
+        value.setdefault("history", []).append({"status": updates["status"], "at": timestamp()})
+        if updates["status"] in {"completed", "failed", "train_failed"}:
+            value["finished_at"] = timestamp()
+    value["updated_at"] = timestamp()
     value.update(updates)
     _write_json(path, value)
 
@@ -251,6 +271,7 @@ def train(run_dir: Path, num_gpus: int) -> Path:
         command = [sys.executable, "-m", "torch.distributed.run", "--nproc_per_node", str(num_gpus),
                    str(tool), str(config), "--launcher", "pytorch", "--work-dir", str(run_dir)]
     _manifest(run_dir, status="training")
+    _manifest(run_dir, train_command=shlex.join(command))
     try:
         _run_logged(command, run_dir / "logs/train.log")
         checkpoint = _checkpoint(run_dir)
@@ -284,6 +305,8 @@ def infer(run_dir: Path, split: str, checkpoint: Path | None = None) -> Path:
     cfg.dump(str(inference_config))
     command = [sys.executable, str(COURSE_ROOT / "mm/tools/test.py"), str(inference_config),
                str(checkpoint), "--work-dir", str(run_dir / "evaluation")]
+    _manifest(run_dir, status=f"inferring_{split}", **{f"infer_{split}_command": shlex.join(command),
+                          f"infer_{split}_checkpoint": str(checkpoint)})
     _run_logged(command, run_dir / f"logs/infer_{split}.log")
     output = Path(f"{prefix}.bbox.json")
     if not output.is_file():
@@ -292,7 +315,7 @@ def infer(run_dir: Path, split: str, checkpoint: Path | None = None) -> Path:
     _write_json(run_dir / f"evaluation/{split}_prediction_validation.json", validation)
     if not validation["ok"]:
         raise ValueError(f"{split} predictions failed schema validation: {validation['errors'][:5]}")
-    _manifest(run_dir, **{f"{split}_prediction": str(output)})
+    _manifest(run_dir, status=f"{split}_predicted", **{f"{split}_prediction": str(output)})
     return output
 
 
@@ -329,9 +352,11 @@ def evaluate(run_dir: Path, data_root: Path | None = None) -> dict:
         raise ValueError(f"validation prediction is empty or invalid: {validation['errors'][:5]}")
     command = [sys.executable, str(COURSE_ROOT / "eval.py"), "--gt", str(metadata),
                "--pred", str(prediction), "--per-class"]
+    _manifest(run_dir, status="evaluating", evaluate_command=shlex.join(command))
     result = subprocess.run(command, cwd=PROJECT_ROOT, text=True, capture_output=True, check=False)
     output = run_dir / "evaluation/val_metrics.txt"
-    output.write_text(result.stdout + result.stderr, encoding="utf-8")
+    output.write_text("$ " + shlex.join(command) + "\n" + result.stdout + result.stderr,
+                      encoding="utf-8")
     if result.returncode:
         raise subprocess.CalledProcessError(result.returncode, command)
     categories = load_coco(metadata)["categories"]
@@ -348,8 +373,11 @@ def evaluate(run_dir: Path, data_root: Path | None = None) -> dict:
     return metrics
 
 
-def run_baseline(config: Path, run_dir: Path, num_gpus: int, data_root: Path = DATA_ROOT) -> dict:
+def run_baseline(config: Path, run_dir: Path | None, num_gpus: int, data_root: Path = DATA_ROOT) -> dict:
     check_training_environment(config, num_gpus)
+    data_root = data_root.resolve()
+    if run_dir is None:
+        run_dir = new_run_dir(pipeline_name(config))
     prepare(config, run_dir, num_gpus, data_root)
     try:
         train(run_dir, num_gpus)
@@ -359,7 +387,8 @@ def run_baseline(config: Path, run_dir: Path, num_gpus: int, data_root: Path = D
         submission = run_dir.resolve() / "submission.csv"
         export_submission(data_root / "test.json", test_predictions, submission)
         _manifest(run_dir.resolve(), status="completed", submission=str(submission))
-        return metrics
+        return {"run_dir": str(run_dir.resolve()), "metrics": metrics,
+                "submission": str(submission)}
     except Exception:
         _manifest(run_dir.resolve(), status="failed")
         raise

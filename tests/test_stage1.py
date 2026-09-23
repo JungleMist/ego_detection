@@ -1,11 +1,13 @@
 import json
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
 
 from ego_detection.data import category_mapping, validate_dataset, write_clean_train
 from ego_detection.experiment import parse_official_metrics, set_head_classes
 from ego_detection.predictions import validate_predictions, xyxy_to_xywh
+from ego_detection.runs import new_run_dir, write_record
 from ego_detection.submission import export_submission, validate_submission
 
 
@@ -92,6 +94,22 @@ Average Precision  (AP) @[ IoU=0.75      | area=   all | maxDets=100 ] = 0.800
         with self.assertRaisesRegex(ValueError, "no detections"):
             export_submission(self.root / "test.json", predictions, output)
         self.assertFalse(output.exists())
+
+    def test_timestamped_pipeline_directory_and_record(self):
+        moment = datetime.now().astimezone().replace(year=2026, month=9, day=23,
+                                                      hour=19, minute=30, second=0)
+        first = new_run_dir("faster_rcnn", at=moment, output_root=self.root)
+        self.assertEqual(first, self.root / "20260923/faster_rcnn/202609231930")
+        first.mkdir(parents=True)
+        second = new_run_dir("faster_rcnn", at=moment, output_root=self.root)
+        self.assertEqual(second.name, "202609231930-02")
+        record = write_record(first, pipeline="faster_rcnn", parameters={"gpus": 4},
+                              outputs={"submission": "submission.csv"}, status="completed",
+                              started_at={"local": moment.isoformat(), "utc": moment.isoformat()})
+        saved = json.loads(record.read_text())
+        self.assertEqual(saved["parameters"]["gpus"], 4)
+        self.assertEqual(saved["status"], "completed")
+        self.assertIn("finished_at", saved)
 
 
 if __name__ == "__main__":

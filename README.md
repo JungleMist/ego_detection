@@ -61,10 +61,11 @@ ego_detection/
 │   ├── device_smoke.py             # Short CPU/MPS/CUDA data and optimizer check
 │   ├── preview.py                  # Bounding-box preview gallery
 │   ├── predictions.py              # COCO prediction validation
+│   ├── runs.py                     # Dated pipeline output paths and run records
 │   ├── submission.py               # Kaggle CSV export and validation
 │   └── experiment.py               # Run preparation, training, inference, evaluation
 ├── tests/test_stage1.py
-└── outputs/                         # Generated previews and runs; ignored by Git
+└── outputs/                         # Dated pipeline runs; ignored by Git
 ```
 
 ## Supplied `resource/` layout
@@ -145,7 +146,7 @@ forward/backward pass, and an optimizer step on MPS:
 
 ```bash
 uv run --no-sync python -m ego_detection device-smoke \
-  --device mps --steps 3 --out outputs/device_smoke_mps.json
+  --device mps --steps 3
 ```
 
 This deliberately uses a tiny diagnostic network. It does **not** train Faster
@@ -159,8 +160,8 @@ experiment directory.
 ## Data checks and preview
 
 ```bash
-uv run --no-sync python -m ego_detection check-data --out outputs/data_validation.json
-uv run --no-sync python -m ego_detection preview --count 24 --out outputs/dataset_preview.html
+uv run --no-sync python -m ego_detection check-data
+uv run --no-sync python -m ego_detection preview --count 24
 uv run --no-sync python -m unittest discover -s tests -v
 ```
 
@@ -174,23 +175,58 @@ HTML gallery visually before starting a full training run.
 
 ## Baseline run
 
-Use a unique run directory. The command performs data checks, snapshots the
+The command creates a unique run directory. It performs data checks, snapshots the
 resolved MMEngine config, trains, exports val predictions, calls the official
 evaluator, exports test predictions, validates both JSON files, and writes a
 manifest and environment record.
 
 ```bash
 EGO_PYTHON="$PWD/.venv-cuda/bin/python" bash scripts/run_baseline.sh \
-  configs/baselines/faster_rcnn_r50_fpn_giou_20e.py \
-  outputs/exp001_frcnn_r50_fpn_giou_seed3407 4
+  configs/baselines/faster_rcnn_r50_fpn_giou_20e.py 4
 
 EGO_PYTHON="$PWD/.venv-cuda/bin/python" bash scripts/run_baseline.sh \
-  configs/baselines/deformable_detr_r50.py \
-  outputs/exp002_deformable_detr_r50_seed3407 4
+  configs/baselines/deformable_detr_r50.py 4
 ```
 
 Omit `EGO_PYTHON` when the repository uv environment has a working
 CUDA/MMDetection stack; the script uses `uv run --no-sync` by default.
+An explicit run directory is still accepted as the third argument.
+
+### Output and traceability
+
+By default, each command that creates an artifact uses local host time and a
+separate pipeline folder:
+
+```text
+outputs/
+└── 20260923/
+    ├── check_data/202609231930/
+    │   ├── data_validation.json
+    │   └── run_record.json
+    ├── device_smoke/202609231930/
+    │   ├── device_smoke.json
+    │   └── run_record.json
+    └── faster_rcnn_r50_fpn_giou_20e/202609231930/
+        ├── config.py                 # Effective MMDetection configuration
+        ├── parameters.json           # Resolved seed, epochs, GPUs, batch, optimizer, schedule
+        ├── command.txt               # Python executable and original CLI arguments
+        ├── manifest.json             # Local/UTC timestamps and stage history
+        ├── environment.txt
+        ├── environment-lock.txt
+        ├── dataset_fingerprint.json
+        ├── logs/
+        ├── checkpoints/
+        ├── predictions/
+        ├── evaluation/
+        └── submission.csv
+```
+
+The directory name uses `YYYYMMDDHHMM`; a second run of the same pipeline
+within that minute gets `-02`, then `-03`. Existing outputs are never
+overwritten by the automatic naming. `--run-dir` and `--out` can set a custom
+location. A standalone artifact created with `--out` receives an adjacent
+`<name>.run_record.json` containing its actual arguments, timestamps, status,
+and output path.
 
 For a staged run, use `prepare`, `train`, `infer --split val`, `evaluate`, and
 `infer --split test` via `uv run --no-sync python -m ego_detection --help`.
@@ -202,14 +238,13 @@ Training uses the course MMDetection training script. Validation metrics come
 from the course `resource/eval.py`, not an estimated value.
 
 Each run writes its own `submission.csv` after validating 2,000 test-image
-rows: `outputs/exp001_frcnn_r50_fpn_giou_seed3407/submission.csv` and
-`outputs/exp002_deformable_detr_r50_seed3407/submission.csv`. If test
+rows inside its timestamped directory. If test
 predictions already exist, convert them without retraining:
 
 ```bash
 uv run --no-sync python -m ego_detection export-submission \
-  --pred outputs/<run>/predictions/test.bbox.json \
-  --out outputs/<run>/submission.csv
+  --pred outputs/<date>/<pipeline>/<timestamp>/predictions/test.bbox.json \
+  --out outputs/<date>/<pipeline>/<timestamp>/submission.csv
 ```
 
 The `outputs/` directory is ignored by Git. A run stores its effective config,
@@ -217,5 +252,4 @@ dataset fingerprints, environment, Git state, logs, checkpoints, canonical COCO
 prediction JSON, AP metrics, per-class AP CSV, submission CSV, and manifest.
 
 Before a full experiment, make a reviewed Git commit of the intended source
-files. This checkout currently has no `HEAD` commit; the manifest records that
-fact and marks the worktree dirty until the repository is committed.
+files. The manifest records that commit and whether the working tree was dirty.

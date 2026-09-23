@@ -12,7 +12,29 @@ from .experiment import (DATA_ROOT, DEFAULT_CONFIG, check_training_environment,
                          environment_text, evaluate, infer, prepare, run_baseline, train)
 from .predictions import validate_predictions
 from .preview import write_preview
+from .runs import new_run_dir, pipeline_name, timestamp, write_record
 from .submission import export_submission, validate_submission
+
+
+def _artifact_path(out: Path | None, pipeline: str, filename: str) -> tuple[Path, Path | None]:
+    """Return artifact path and the new run directory, when one was created."""
+    if out is None:
+        run_dir = new_run_dir(pipeline)
+        run_dir.mkdir(parents=True)
+        return run_dir / filename, run_dir
+    out = out.resolve()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    return out, None
+
+
+def _record_artifact(path: Path, run_dir: Path | None, *, pipeline: str,
+                     parameters: dict, status: str, started_at: dict[str, str],
+                     error: str | None = None) -> None:
+    parent = run_dir or path.parent
+    record_path = None if run_dir is not None else path.with_name(f"{path.stem}.run_record.json")
+    write_record(parent, pipeline=pipeline, parameters=parameters,
+                 outputs={"artifact": str(path)}, status=status,
+                 started_at=started_at, error=error, record_path=record_path)
 
 
 def main() -> None:
@@ -25,7 +47,7 @@ def main() -> None:
 
     preview = sub.add_parser("preview", help="write an HTML gallery of training boxes")
     preview.add_argument("--data-root", type=Path, default=DATA_ROOT)
-    preview.add_argument("--out", type=Path, default=Path("outputs/dataset_preview.html"))
+    preview.add_argument("--out", type=Path)
     preview.add_argument("--count", type=int, default=24)
     preview.add_argument("--seed", type=int, default=3407)
 
@@ -39,7 +61,7 @@ def main() -> None:
     for name in ("prepare", "run-baseline"):
         command = sub.add_parser(name)
         command.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
-        command.add_argument("--run-dir", type=Path, required=True)
+        command.add_argument("--run-dir", type=Path)
         command.add_argument("--gpus", type=int, default=1)
         command.add_argument("--data-root", type=Path, default=DATA_ROOT)
 
@@ -67,7 +89,7 @@ def main() -> None:
     submission = sub.add_parser("export-submission", help="convert test COCO detections to Kaggle CSV")
     submission.add_argument("--metadata", type=Path, default=DATA_ROOT / "test.json")
     submission.add_argument("--pred", type=Path, required=True)
-    submission.add_argument("--out", type=Path, required=True)
+    submission.add_argument("--out", type=Path)
 
     submission_check = sub.add_parser("validate-submission", help="check CSV rows and detection schema")
     submission_check.add_argument("--metadata", type=Path, default=DATA_ROOT / "test.json")
@@ -76,26 +98,56 @@ def main() -> None:
     sub.add_parser("environment")
     args = parser.parse_args()
     if args.command == "check-data":
-        result = validate_dataset(args.data_root)
-        if args.out:
-            args.out.parent.mkdir(parents=True, exist_ok=True)
-            args.out.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        started_at = timestamp()
+        out, run_dir = _artifact_path(args.out, "check_data", "data_validation.json")
+        parameters = {"data_root": str(args.data_root.resolve())}
+        try:
+            result = validate_dataset(args.data_root)
+            out.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        except Exception as exc:
+            _record_artifact(out, run_dir, pipeline="check_data", parameters=parameters,
+                             status="failed", started_at=started_at, error=str(exc))
+            raise
+        _record_artifact(out, run_dir, pipeline="check_data", parameters=parameters,
+                         status="valid" if result["ok"] else "invalid", started_at=started_at)
+        print(f"Validation report: {out}")
         print(json.dumps(result, indent=2, ensure_ascii=False))
         if not result["ok"]:
             raise SystemExit(1)
     elif args.command == "preview":
         if args.count < 1:
             parser.error("--count must be positive")
-        count = write_preview(args.data_root, args.out, args.count, args.seed)
-        print(f"Wrote {count} samples to {args.out.resolve()}")
+        started_at = timestamp()
+        out, run_dir = _artifact_path(args.out, "preview", "dataset_preview.html")
+        parameters = {"data_root": str(args.data_root.resolve()), "count": args.count, "seed": args.seed}
+        try:
+            count = write_preview(args.data_root, out, args.count, args.seed)
+        except Exception as exc:
+            _record_artifact(out, run_dir, pipeline="preview", parameters=parameters,
+                             status="failed", started_at=started_at, error=str(exc))
+            raise
+        _record_artifact(out, run_dir, pipeline="preview", parameters=parameters,
+                         status="completed", started_at=started_at)
+        print(f"Wrote {count} samples to {out}")
     elif args.command == "device-smoke":
-        result = run_device_smoke(args.data_root, args.device, args.steps, args.seed)
-        if args.out:
-            args.out.parent.mkdir(parents=True, exist_ok=True)
-            args.out.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+        started_at = timestamp()
+        out, run_dir = _artifact_path(args.out, "device_smoke", "device_smoke.json")
+        parameters = {"data_root": str(args.data_root.resolve()), "device": args.device,
+                      "steps": args.steps, "seed": args.seed}
+        try:
+            result = run_device_smoke(args.data_root, args.device, args.steps, args.seed)
+            out.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+        except Exception as exc:
+            _record_artifact(out, run_dir, pipeline="device_smoke", parameters=parameters,
+                             status="failed", started_at=started_at, error=str(exc))
+            raise
+        _record_artifact(out, run_dir, pipeline="device_smoke", parameters=parameters,
+                         status="completed", started_at=started_at)
+        print(f"Device report: {out}")
         print(json.dumps(result, indent=2))
     elif args.command == "prepare":
-        print(prepare(args.config, args.run_dir, args.gpus, args.data_root))
+        run_dir = args.run_dir or new_run_dir(pipeline_name(args.config))
+        print(prepare(args.config, run_dir, args.gpus, args.data_root))
     elif args.command == "train":
         print(train(args.run_dir, args.gpus))
     elif args.command == "infer":
@@ -112,7 +164,19 @@ def main() -> None:
         if not result["ok"]:
             raise SystemExit(1)
     elif args.command == "export-submission":
-        print(json.dumps(export_submission(args.metadata, args.pred, args.out), indent=2))
+        started_at = timestamp()
+        out, run_dir = _artifact_path(args.out, "export_submission", "submission.csv")
+        parameters = {"metadata": str(args.metadata.resolve()), "predictions": str(args.pred.resolve())}
+        try:
+            result = export_submission(args.metadata, args.pred, out)
+        except Exception as exc:
+            _record_artifact(out, run_dir, pipeline="export_submission", parameters=parameters,
+                             status="failed", started_at=started_at, error=str(exc))
+            raise
+        _record_artifact(out, run_dir, pipeline="export_submission", parameters=parameters,
+                         status="completed", started_at=started_at)
+        print(f"Submission: {out}")
+        print(json.dumps(result, indent=2))
     elif args.command == "validate-submission":
         result = validate_submission(args.metadata, args.csv)
         print(json.dumps(result, indent=2))
