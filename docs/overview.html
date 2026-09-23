@@ -1,0 +1,652 @@
+<div id="abstract" class="sc-ceJSxx tWbVy"><div class="sc-dcmvgM WFasi"><div class="sc-gMbYBv dMhczi"><div class="sc-hIiaOW kWLLsR"><div class="sc-jnQJZN kniHSZ"><h2 class="sc-iqkkDd sc-bXCDaL kpzoPI hdzFyp">Overview</h2></div></div></div><div class="sc-fDicry gyShnB"><div class="sc-ilnrqe fWuETc sc-hzbXhZ cNhffP"><h1>Overview</h1>
+<h2>AIAA 4220 — Introduction to Embodied AI</h2>
+<h3>Project 2: Object Detection Challenge</h3>
+<p>Welcome to the second project of <strong>AIAA 4220: Introduction to Embodied AI</strong>! This competition challenges you to develop robust object detection algorithms for first-person-perspective images.</p>
+<ul>
+<li>🏆 <strong><a href="https://www.kaggle.com/t/beb9f7424edf46799536b93620e26f2f" target="_blank" aria-label="Kaggle Competition (opens in a new tab)">Kaggle Competition</a></strong></li>
+<li>📖 <strong><a href="https://www.kaggle.com/discussions/general/400680" target="_blank" aria-label="How to Join the Kaggle Competition (opens in a new tab)">How to Join the Kaggle Competition</a></strong></li>
+</ul>
+<h2>Competition Highlights</h2>
+<ul>
+<li><strong>Dataset:</strong> 13,000 images from <a href="https://arxiv.org/abs/2309.08816" target="_blank" aria-label="EgoObjects (opens in a new tab)" rel="noreferrer nofollow">EgoObjects</a></li>
+<li><strong>Task:</strong> Detect 10 common object categories in first-person-view images</li>
+<li><strong>Framework Freedom:</strong> Use any detection method, such as YOLO, Faster R-CNN, or DETR</li>
+<li><strong>Team Size:</strong> 1 student per team</li>
+<li><strong>Baseline Performance:</strong> MMDetection baselines with an mAP@0.5:0.95 of 0.759–0.788</li>
+</ul>
+<p>This is a learning-focused competition in which methodology explanation and code quality matter as much as leaderboard ranking. It is an excellent opportunity to explore modern object detection techniques while working with challenging real-world data.</p></div></div></div><div class="sc-dNrCWe icjqjD"><div class="sc-jYgbcr fVzZfq"><div class="sc-jEnLIV jlmjzx sc-hwAWmx hfrZtu"><div class="sc-bpIMtS hSTUzv"><div class="sc-fMyovf gYWMZp"><p class="sc-krVzYl jzSNwg" style="margin-bottom: 4px;">Start</p><span class="sc-fKwzVe ighVRl"><span title="Tue Aug 25 2026 22:29:44 GMT+0800 (中国标准时间)" aria-label="a month ago">a month ago</span></span></div><div class="sc-fMyovf gYWMZp" style="text-align: right;"><p class="sc-krVzYl jzSNwg" style="margin-bottom: 4px;">Close</p><span class="sc-fKwzVe ighVRl"><span title="Mon Oct 26 2026 23:00:00 GMT+0800 (中国标准时间)" aria-label="a month to go">a month to go</span></span></div></div><div class="sc-bncelq hMAcnG"><div class="sc-hxktRF jDkZVE"></div><div class="sc-jesUfM fEsjDh"></div><div class="sc-kbCgzA dxLTdt"><div class="sc-iutGlt eVPEwt"></div></div><div class="sc-kbCgzA gzAQxY"><div class="sc-iutGlt euRcKi"></div></div><div class="sc-kbCgzA gMemWb"><div class="sc-iutGlt cMxOuz"></div></div></div></div></div></div></div>
+
+<div class="sc-iNXugi gaQWaI"><div id="description" class="sc-fGmwCX"><div class="sc-iBjNZB jenLZQ sc-dSfegC busyGX"><div class="sc-efsgwo hmbvwr"><div id="Description" class="sc-hQiSkx kBpNRn"><div class="sc-gMbYBv dMhczi"><div class="sc-hIiaOW kWLLsR"><div class="sc-jnQJZN kniHSZ"><h3 class="sc-iqkkDd sc-kjWMno kpzoPI NBYYU">Description</h3></div></div><button aria-label="Copy link" title="Copy link" class="sc-iUlCMS khkpoM google-symbols notranslate">link</button></div></div><button aria-label="Collapse " title="Collapse " class="sc-iUlCMS khkpoM google-symbols notranslate" aria-expanded="true" style="flex-shrink: 0;">keyboard_arrow_up</button></div><div><div class="sc-eFYPXK qMpkv"><div class="sc-ilnrqe fWuETc"><h1>The Challenge</h1>
+<p>Egocentric (first-person) vision presents unique challenges compared with traditional third-person object detection. Objects appear at unusual angles, suffer from motion blur, and exhibit extreme scale variations. Your task is to build a detector that can reliably identify everyday objects in this challenging domain.</p>
+<h2>Dataset Details</h2>
+<ul>
+<li><strong>Total Images:</strong> 13,000 first-person-perspective images</li>
+<li><strong>Split:</strong> 10,000 training / 1,000 validation / 2,000 test images</li>
+<li><strong>Annotation Format:</strong> COCO-style JSON with 2D bounding boxes</li>
+</ul>
+<h3>Object Categories</h3>
+<ol>
+<li>Pillow</li>
+<li>Box</li>
+<li>Book</li>
+<li>Bottle</li>
+<li>Chair</li>
+<li>Mug</li>
+<li>Door</li>
+<li>Shelf</li>
+<li>Plate</li>
+<li>Sofa</li>
+</ol>
+<h2>Technical Requirements</h2>
+<h3>Complete Submission Package</h3>
+<ul>
+<li><strong>Source Code:</strong> All training and inference scripts</li>
+<li><strong>Technical Report:</strong> Method explanation, architecture choices, and hyperparameters</li>
+<li><strong>Resource Documentation:</strong> GPU usage, training time, and model parameters</li>
+<li><strong>Predictions:</strong> Test-set results in the specified JSON format</li>
+</ul>
+<h3>Prediction Format</h3>
+<pre class="uc-code-block"><code id="code-block-1790156758152-0" data-processing="yes" data-highlighted="yes" class="hljs language-prolog">[
+ {
+   <span class="hljs-string">"image_id"</span>: <span class="hljs-number">12345</span>,
+   <span class="hljs-string">"category_id"</span>: <span class="hljs-number">3</span>,
+   <span class="hljs-string">"bbox"</span>: [<span class="hljs-number">100</span>, <span class="hljs-number">150</span>, <span class="hljs-number">200</span>, <span class="hljs-number">250</span>],
+   <span class="hljs-string">"score"</span>: <span class="hljs-number">0.85</span>
+ }
+]
+</code><div class="uc-code-block-copy-button-wrapper"><button aria-label="Copy code" class="uc-code-block-copy-button google-symbols">content_copy</button></div></pre>
+<p>The bounding box must use the following format:</p>
+<pre class="uc-code-block"><code id="code-block-1790156758152-1" data-processing="yes" data-highlighted="yes" class="hljs language-arduino">[x_min, y_min, width, height]
+</code><div class="uc-code-block-copy-button-wrapper"><button aria-label="Copy code" class="uc-code-block-copy-button google-symbols">content_copy</button></div></pre>
+<h2>Baseline Method Provided</h2>
+<p>We provide a complete <strong>MMDetection</strong> pipeline to help you get started.</p>
+<h3>MMDetection Framework</h3>
+<ul>
+<li>Professional-grade object detection toolkit</li>
+<li>Includes Faster R-CNN and Deformable DETR implementations</li>
+<li>Expected <strong>mAP@0.5:0.95:</strong> 0.759–0.788</li>
+<li>Complete training, validation, and testing pipeline</li>
+<li>Includes visualization tools</li>
+</ul>
+<h2>Alternative Detection Methods</h2>
+<p>For an additional challenge and further learning, consider exploring these state-of-the-art object detection algorithms:</p>
+<ul>
+<li><strong>YOLOv10-N/S:</strong> NMS-free architecture with high throughput</li>
+<li><strong>RT-DETRv2-Lite:</strong> Lightweight Transformer-based detector</li>
+<li><strong>RTMDet-tiny/nano:</strong> Lightweight models from the OpenMMLab family</li>
+<li><strong>NanoDet-Plus:</strong> Mobile-friendly object detector</li>
+<li><strong>PP-PicoDet / PP-YOLOE:</strong> Mobile-optimized detection models</li>
+<li><strong>LW-DETR:</strong> Lightweight alternative to DETR</li>
+</ul>
+<h2>Learning Objectives</h2>
+<ul>
+<li>Understand modern object detection architectures</li>
+<li>Gain experience training models on challenging real-world data</li>
+<li>Learn to balance detection accuracy and computational efficiency</li>
+<li>Practice a professional machine-learning workflow covering training, validation, and testing
+This competition emphasizes <strong>engineering excellence over pure performance optimization</strong>. Clean, well-documented code that demonstrates a strong understanding of the underlying principles will be highly valued.
+```</li>
+</ul></div></div></div></div></div><div id="evaluation" class="sc-fGmwCX"><div class="sc-iBjNZB jenLZQ sc-dSfegC busyGX"><div class="sc-efsgwo hmbvwr"><div id="Evaluation" class="sc-hQiSkx kBpNRn"><div class="sc-gMbYBv dMhczi"><div class="sc-hIiaOW kWLLsR"><div class="sc-jnQJZN kniHSZ"><h3 class="sc-iqkkDd sc-kjWMno kpzoPI NBYYU">Evaluation</h3></div></div><button aria-label="Copy link" title="Copy link" class="sc-iUlCMS khkpoM google-symbols notranslate">link</button></div></div><button aria-label="Collapse " title="Collapse " class="sc-iUlCMS khkpoM google-symbols notranslate" aria-expanded="true" style="flex-shrink: 0;">keyboard_arrow_up</button></div><div><div class="sc-eFYPXK qMpkv"><div class="sc-ilnrqe fWuETc"><h2>Primary Metric</h2>
+<p>The primary evaluation metric is <strong>Mean Average Precision (mAP) at IoU 0.50:0.95</strong>.
+This is the standard COCO evaluation metric. It averages precision across IoU thresholds from <strong>0.50 to 0.95</strong>, using increments of <strong>0.05</strong>. It provides a comprehensive measure of both localization accuracy and detection confidence.</p>
+<h2>Detailed Metrics Reported</h2>
+<ul>
+<li><strong>mAP@0.5:0.95:</strong> Primary ranking metric, averaged across IoU thresholds from 0.50 to 0.95</li>
+<li><strong>mAP@0.5:</strong> Detection accuracy at a relaxed IoU threshold</li>
+<li><strong>mAP@0.75:</strong> Detection accuracy at a stricter IoU threshold</li>
+<li><strong>mAP by Object Size:</strong> Performance on small, medium, and large objects</li>
+<li><strong>Average Recall (AR):</strong> Maximum recall when allowing 1, 10, or 100 detections per image</li>
+</ul>
+<h2>Submission Requirements</h2>
+<p>Submit a CSV file named <code>submission.csv</code> with the following structure:</p>
+<table>
+<thead>
+<tr>
+<th>Column</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>Image ID; the file must contain 2,000 rows, with one row per test image</td>
+</tr>
+<tr>
+<td><code>predictions</code></td>
+<td>JSON array containing all detections for the corresponding image</td>
+</tr>
+<tr>
+<td>Each detection in the <code>predictions</code> column must follow this format:</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<pre class="uc-code-block"><code id="code-block-1790156758154-0" data-processing="yes" data-highlighted="yes" class="hljs language-cpp"> {
+<span class="hljs-string">"image_id"</span>: &lt;<span class="hljs-type">int</span>&gt;,
+<span class="hljs-string">"category_id"</span>: &lt;<span class="hljs-type">int</span>&gt;,     <span class="hljs-comment">// 0-9 for the 10 object classes</span>
+<span class="hljs-string">"bbox"</span>: [x, y, w, h],     <span class="hljs-comment">// COCO format: [x_min, y_min, width, height]</span>
+<span class="hljs-string">"score"</span>: &lt;<span class="hljs-type">float</span>&gt;          <span class="hljs-comment">// Confidence score between 0 and 1</span>
+}
+</code><div class="uc-code-block-copy-button-wrapper"><button aria-label="Copy code" class="uc-code-block-copy-button google-symbols">content_copy</button></div></pre>
+<p><strong>Important:</strong> Use the provided <code>convert_to_submission.py</code> script to generate the submission file and ensure that it follows the required format. Do not manually edit the CSV file.</p>
+<h2>Kaggle Submission</h2>
+<p>When submitting your results to Kaggle, include your <strong>name and student ID</strong> in the submission description to ensure proper grading.</p></div></div></div></div></div><div id="getting-started-guide" class="sc-fGmwCX"><div class="sc-iBjNZB jenLZQ sc-dSfegC busyGX"><div class="sc-efsgwo hmbvwr"><div id="Getting Started Guide" class="sc-hQiSkx kBpNRn"><div class="sc-gMbYBv dMhczi"><div class="sc-hIiaOW kWLLsR"><div class="sc-jnQJZN kniHSZ"><h3 class="sc-iqkkDd sc-kjWMno kpzoPI NBYYU">Getting Started Guide</h3></div></div><button aria-label="Copy link" title="Copy link" class="sc-iUlCMS khkpoM google-symbols notranslate">link</button></div></div><button aria-label="Collapse " title="Collapse " class="sc-iUlCMS khkpoM google-symbols notranslate" aria-expanded="true" style="flex-shrink: 0;">keyboard_arrow_up</button></div><div><div class="sc-eFYPXK qMpkv"><div class="sc-ilnrqe fWuETc"><h1>Environment Setup</h1>
+<p>Before starting, install Conda and PyTorch. If you have not already installed Conda, download and install Miniconda using the <strong>Miniconda Installation Guide</strong>.
+Create and activate a clean Conda environment:</p>
+<pre class="uc-code-block"><code id="code-block-1790156758155-0" data-processing="yes" data-highlighted="yes" class="hljs language-apache"><span class="hljs-attribute">conda</span> create -n ego2d python=<span class="hljs-number">3</span>.<span class="hljs-number">9</span>
+<span class="hljs-attribute">conda</span> activate ego2d
+</code><div class="uc-code-block-copy-button-wrapper"><button aria-label="Copy code" class="uc-code-block-copy-button google-symbols">content_copy</button></div></pre>
+<p>Install PyTorch, ensuring that the version matches your CUDA environment:</p>
+<pre class="uc-code-block"><code id="code-block-1790156758155-1" data-processing="yes" data-highlighted="yes" class="hljs language-apache"><span class="hljs-attribute">pip</span> install torch==<span class="hljs-number">2</span>.<span class="hljs-number">4</span>.<span class="hljs-number">1</span> torchvision==<span class="hljs-number">0</span>.<span class="hljs-number">19</span>.<span class="hljs-number">1</span> torchaudio==<span class="hljs-number">2</span>.<span class="hljs-number">4</span>.<span class="hljs-number">1</span> <span class="hljs-punctuation">\
+</span> --index-url https://download.pytorch.org/whl/cu121
+</code><div class="uc-code-block-copy-button-wrapper"><button aria-label="Copy code" class="uc-code-block-copy-button google-symbols">content_copy</button></div></pre>
+<h2>MMDetection Setup</h2>
+<p>Install MMDetection and its dependencies:</p>
+<pre class="uc-code-block"><code id="code-block-1790156758155-2" data-processing="yes" data-highlighted="yes" class="hljs language-apache"><span class="hljs-attribute">pip</span> install openmim
+<span class="hljs-attribute">mim</span> install mmengine==<span class="hljs-number">0</span>.<span class="hljs-number">10</span>.<span class="hljs-number">7</span> mmcv==<span class="hljs-number">2</span>.<span class="hljs-number">1</span>.<span class="hljs-number">0</span> mmdet==<span class="hljs-number">3</span>.<span class="hljs-number">3</span>.<span class="hljs-number">0</span>
+</code><div class="uc-code-block-copy-button-wrapper"><button aria-label="Copy code" class="uc-code-block-copy-button google-symbols">content_copy</button></div></pre>
+<p>Two baseline implementations are provided:</p>
+<ul>
+<li><strong>Faster R-CNN:</strong> Anchor-based object detector</li>
+<li><strong>Deformable DETR:</strong> End-to-end Transformer-based object detector</li>
+</ul>
+<h2>Hardware Requirements</h2>
+<p>Using Faster R-CNN as an example, you can adjust <code>batch_size</code> on line 8 of the following configuration file to fit your GPU:</p>
+<pre class="uc-code-block"><code id="code-block-1790156758155-3" data-processing="yes" data-highlighted="yes" class="hljs language-arduino">mm/config/faster-rcnn_r50_fpn_giou_20e.py
+</code><div class="uc-code-block-copy-button-wrapper"><button aria-label="Copy code" class="uc-code-block-copy-button google-symbols">content_copy</button></div></pre>
+<p>Approximate GPU memory requirements:</p>
+<table>
+<thead>
+<tr>
+<th>Batch Size</th>
+<th>GPU Memory Required</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2</td>
+<td>Approximately 5 GB</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Approximately 9 GB</td>
+</tr>
+</tbody>
+</table>
+<h1>Training</h1>
+<p>Run training using the distributed training script. The following examples use one GPU.
+First, change to the <code>mm</code> directory:</p>
+<pre class="uc-code-block"><code id="code-block-1790156758155-4" data-processing="yes" data-highlighted="yes" class="hljs language-bash"><span class="hljs-built_in">cd</span> mm
+</code><div class="uc-code-block-copy-button-wrapper"><button aria-label="Copy code" class="uc-code-block-copy-button google-symbols">content_copy</button></div></pre>
+<p>Train Deformable DETR:</p>
+<pre class="uc-code-block"><code id="code-block-1790156758155-5" data-processing="yes" data-highlighted="yes" class="hljs language-bash">bash tools/dist_train.sh config/deformable-detr_r50.py 1
+</code><div class="uc-code-block-copy-button-wrapper"><button aria-label="Copy code" class="uc-code-block-copy-button google-symbols">content_copy</button></div></pre>
+<p>Alternatively, train Faster R-CNN:</p>
+<pre class="uc-code-block"><code id="code-block-1790156758155-6" data-processing="yes" data-highlighted="yes" class="hljs language-bash">bash tools/dist_train.sh config/faster-rcnn_r50_fpn_giou_20e.py 1
+</code><div class="uc-code-block-copy-button-wrapper"><button aria-label="Copy code" class="uc-code-block-copy-button google-symbols">content_copy</button></div></pre>
+<h1>Testing and Submission</h1>
+<h2>Step 1: Generate Predictions</h2>
+<p>Run inference on the test set to generate predictions.
+For Deformable DETR:</p>
+<pre class="uc-code-block"><code id="code-block-1790156758155-7" data-processing="yes" data-highlighted="yes" class="hljs language-apache"><span class="hljs-attribute">bash</span> tools/dist_test.sh <span class="hljs-punctuation">\
+</span> config/deformable-detr_r50.py <span class="hljs-punctuation">\
+</span> work_dirs/deformable-detr_r50/epoch_50.pth <span class="hljs-punctuation">\
+</span> <span class="hljs-number">1</span>
+</code><div class="uc-code-block-copy-button-wrapper"><button aria-label="Copy code" class="uc-code-block-copy-button google-symbols">content_copy</button></div></pre>
+<p>For Faster R-CNN:</p>
+<pre class="uc-code-block"><code id="code-block-1790156758155-8" data-processing="yes" data-highlighted="yes" class="hljs language-apache"><span class="hljs-attribute">bash</span> tools/dist_test.sh <span class="hljs-punctuation">\
+</span> config/faster-rcnn_r50_fpn_giou_20e.py <span class="hljs-punctuation">\
+</span> work_dirs/faster-rcnn_r50_fpn_giou_20e/epoch_20.pth <span class="hljs-punctuation">\
+</span> <span class="hljs-number">1</span>
+</code><div class="uc-code-block-copy-button-wrapper"><button aria-label="Copy code" class="uc-code-block-copy-button google-symbols">content_copy</button></div></pre>
+<p>This will produce a prediction file such as <code>test.bbox.json</code> in the corresponding <code>work_dirs</code> directory.</p>
+<h2>Step 2: Convert Predictions to Kaggle Format</h2>
+<p>Use the provided <code>convert_to_submission.py</code> script to convert MMDetection output into the required Kaggle submission format:</p>
+<pre class="uc-code-block"><code id="code-block-1790156758155-9" data-processing="yes" class="hljs" data-highlighted="yes"><span class="hljs-comment">#!/usr/bin/env python3</span>
+<span class="hljs-string">"""
+Convert MMDetection test.bbox.json to Kaggle submission format.
+Usage:
+   # Recommended: use the default data/test.json file to ensure that
+   # all test images are included.
+   python convert_to_submission.py \
+       --pred mm/work_dirs/deformable-detr_r50/test.bbox.json \
+       --output submission.csv
+   # Explicitly specify the test.json path.
+   python convert_to_submission.py \
+       --pred mm/work_dirs/deformable-detr_r50/test.bbox.json \
+       --test data/test.json \
+       --output submission.csv
+   # Use a text file containing image IDs.
+   python convert_to_submission.py \
+       --pred mm/work_dirs/deformable-detr_r50/test.bbox.json \
+       --images test_images.txt \
+       --output submission.csv
+   # Auto-detect image IDs from predictions.
+   # NOT recommended: this may omit images with no predictions.
+   python convert_to_submission.py \
+       --pred mm/work_dirs/deformable-detr_r50/test.bbox.json \
+       --no-test \
+       --output submission.csv
+Input format (test.bbox.json):
+   [
+       {
+           "image_id": 123,
+           "category_id": 0,
+           "bbox": [x, y, w, h],
+           "score": 0.95
+       }
+   ]
+Output format (submission.csv):
+   id,predictions
+   123,"[{\"image_id\": 123, \"category_id\": 0, \"bbox\": [x, y, w, h], \"score\": 0.95}]"
+   456,"[]"
+"""</span>
+<span class="hljs-keyword">import</span> argparse
+<span class="hljs-keyword">import</span> json
+<span class="hljs-keyword">import</span> os
+<span class="hljs-keyword">from</span> collections <span class="hljs-keyword">import</span> defaultdict
+<span class="hljs-keyword">import</span> pandas <span class="hljs-keyword">as</span> pd
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">convert_to_submission</span>(<span class="hljs-params">
+   pred_file,
+   output_file,
+   image_ids=<span class="hljs-literal">None</span>,
+   test_json=<span class="hljs-literal">None</span>,
+</span>):
+   <span class="hljs-string">"""Convert MMDetection predictions to Kaggle submission format."""</span>
+   <span class="hljs-comment"># Load predictions.</span>
+   <span class="hljs-keyword">with</span> <span class="hljs-built_in">open</span>(pred_file, <span class="hljs-string">"r"</span>) <span class="hljs-keyword">as</span> file:
+       predictions = json.load(file)
+   <span class="hljs-built_in">print</span>(<span class="hljs-string">f"Loaded <span class="hljs-subst">{<span class="hljs-built_in">len</span>(predictions)}</span> predictions from <span class="hljs-subst">{pred_file}</span>"</span>)
+   <span class="hljs-comment"># Group predictions by image ID.</span>
+   pred_by_img = defaultdict(<span class="hljs-built_in">list</span>)
+   <span class="hljs-keyword">for</span> prediction <span class="hljs-keyword">in</span> predictions:
+       pred_by_img[prediction[<span class="hljs-string">"image_id"</span>]].append(prediction)
+   <span class="hljs-comment"># Get all image IDs.</span>
+   <span class="hljs-keyword">if</span> image_ids <span class="hljs-keyword">is</span> <span class="hljs-literal">None</span>:
+       <span class="hljs-keyword">if</span> test_json:
+           <span class="hljs-comment"># Load IDs from test.json to ensure that all images are included.</span>
+           <span class="hljs-keyword">with</span> <span class="hljs-built_in">open</span>(test_json, <span class="hljs-string">"r"</span>) <span class="hljs-keyword">as</span> file:
+               test_data = json.load(file)
+           image_ids = [image[<span class="hljs-string">"id"</span>] <span class="hljs-keyword">for</span> image <span class="hljs-keyword">in</span> test_data[<span class="hljs-string">"images"</span>]]
+           <span class="hljs-built_in">print</span>(<span class="hljs-string">f"Loaded <span class="hljs-subst">{<span class="hljs-built_in">len</span>(image_ids)}</span> image IDs from <span class="hljs-subst">{test_json}</span>"</span>)
+       <span class="hljs-keyword">else</span>:
+           <span class="hljs-comment"># Fallback: use only images that have predictions.</span>
+           image_ids = <span class="hljs-built_in">sorted</span>(pred_by_img.keys())
+           <span class="hljs-built_in">print</span>(
+               <span class="hljs-string">"WARNING: Using only images with predictions. "</span>
+               <span class="hljs-string">"This may omit some images!"</span>
+           )
+   <span class="hljs-built_in">print</span>(<span class="hljs-string">f"Processing <span class="hljs-subst">{<span class="hljs-built_in">len</span>(image_ids)}</span> unique images"</span>)
+   <span class="hljs-comment"># Create submission rows.</span>
+   rows = []
+   images_with_preds = <span class="hljs-number">0</span>
+   images_without_preds = <span class="hljs-number">0</span>
+   <span class="hljs-keyword">for</span> image_id <span class="hljs-keyword">in</span> image_ids:
+       image_predictions = pred_by_img.get(image_id, [])
+       <span class="hljs-keyword">if</span> image_predictions:
+           images_with_preds += <span class="hljs-number">1</span>
+       <span class="hljs-keyword">else</span>:
+           images_without_preds += <span class="hljs-number">1</span>
+       rows.append(
+           {
+               <span class="hljs-string">"id"</span>: image_id,
+               <span class="hljs-string">"predictions"</span>: json.dumps(image_predictions),
+           }
+       )
+   <span class="hljs-comment"># Save the submission as a CSV file.</span>
+   submission_df = pd.DataFrame(rows)
+   submission_df.to_csv(output_file, index=<span class="hljs-literal">False</span>)
+   total_predictions = <span class="hljs-built_in">sum</span>(
+       <span class="hljs-built_in">len</span>(pred_by_img[image_id]) <span class="hljs-keyword">for</span> image_id <span class="hljs-keyword">in</span> image_ids
+   )
+   <span class="hljs-built_in">print</span>(<span class="hljs-string">f"\n✓ Saved submission to <span class="hljs-subst">{output_file}</span>"</span>)
+   <span class="hljs-built_in">print</span>(<span class="hljs-string">f"  - <span class="hljs-subst">{<span class="hljs-built_in">len</span>(rows)}</span> rows (one per image)"</span>)
+   <span class="hljs-built_in">print</span>(<span class="hljs-string">f"  - <span class="hljs-subst">{images_with_preds}</span> images with predictions"</span>)
+   <span class="hljs-built_in">print</span>(<span class="hljs-string">f"  - <span class="hljs-subst">{images_without_preds}</span> images with empty predictions"</span>)
+   <span class="hljs-built_in">print</span>(<span class="hljs-string">f"  - <span class="hljs-subst">{total_predictions}</span> total predictions"</span>)
+   <span class="hljs-keyword">return</span> submission_df
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">load_image_ids</span>(<span class="hljs-params">image_list_file</span>):
+   <span class="hljs-string">"""Load image IDs from a text file containing one ID per line."""</span>
+   <span class="hljs-keyword">with</span> <span class="hljs-built_in">open</span>(image_list_file, <span class="hljs-string">"r"</span>) <span class="hljs-keyword">as</span> file:
+       <span class="hljs-keyword">return</span> [
+           <span class="hljs-built_in">int</span>(line.strip())
+           <span class="hljs-keyword">for</span> line <span class="hljs-keyword">in</span> file
+           <span class="hljs-keyword">if</span> line.strip()
+       ]
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">main</span>():
+   parser = argparse.ArgumentParser(
+       description=(
+           <span class="hljs-string">"Convert MMDetection predictions to Kaggle submission format"</span>
+       ),
+       formatter_class=argparse.RawDescriptionHelpFormatter,
+       epilog=__doc__,
+   )
+   parser.add_argument(
+       <span class="hljs-string">"--pred"</span>,
+       required=<span class="hljs-literal">True</span>,
+       <span class="hljs-built_in">help</span>=<span class="hljs-string">"Path to test.bbox.json"</span>,
+   )
+   parser.add_argument(
+       <span class="hljs-string">"--output"</span>,
+       default=<span class="hljs-string">"submission.csv"</span>,
+       <span class="hljs-built_in">help</span>=<span class="hljs-string">"Output CSV file"</span>,
+   )
+   parser.add_argument(
+       <span class="hljs-string">"--test"</span>,
+       default=<span class="hljs-string">"data/test.json"</span>,
+       <span class="hljs-built_in">help</span>=<span class="hljs-string">"Path to test.json (default: data/test.json)"</span>,
+   )
+   parser.add_argument(
+       <span class="hljs-string">"--no-test"</span>,
+       action=<span class="hljs-string">"store_true"</span>,
+       <span class="hljs-built_in">help</span>=(
+           <span class="hljs-string">"Do not use test.json. This may omit images without predictions."</span>
+       ),
+   )
+   parser.add_argument(
+       <span class="hljs-string">"--images"</span>,
+       <span class="hljs-built_in">help</span>=<span class="hljs-string">"Optional text file containing one image ID per line"</span>,
+   )
+   args = parser.parse_args()
+   <span class="hljs-comment"># Determine the test.json path.</span>
+   test_json = <span class="hljs-literal">None</span>
+   <span class="hljs-keyword">if</span> <span class="hljs-keyword">not</span> args.no_test:
+       <span class="hljs-keyword">if</span> args.images:
+           <span class="hljs-comment"># Use the provided image list instead of test.json.</span>
+           test_json = <span class="hljs-literal">None</span>
+       <span class="hljs-keyword">elif</span> os.path.exists(args.test):
+           test_json = args.test
+       <span class="hljs-keyword">else</span>:
+           <span class="hljs-built_in">print</span>(<span class="hljs-string">f"WARNING: test.json not found at <span class="hljs-subst">{args.test}</span>"</span>)
+           <span class="hljs-built_in">print</span>(
+               <span class="hljs-string">"Only images with predictions will be used. "</span>
+               <span class="hljs-string">"Use --no-test to suppress this warning."</span>
+           )
+   <span class="hljs-comment"># Load image IDs if an image list is provided.</span>
+   image_ids = <span class="hljs-literal">None</span>
+   <span class="hljs-keyword">if</span> args.images:
+       image_ids = load_image_ids(args.images)
+       <span class="hljs-built_in">print</span>(<span class="hljs-string">f"Loaded <span class="hljs-subst">{<span class="hljs-built_in">len</span>(image_ids)}</span> image IDs from <span class="hljs-subst">{args.images}</span>"</span>)
+   convert_to_submission(
+       args.pred,
+       args.output,
+       image_ids,
+       test_json,
+   )
+   <span class="hljs-built_in">print</span>(<span class="hljs-string">f"\n✓ Done! You can now submit <span class="hljs-subst">{args.output}</span> to Kaggle"</span>)
+<span class="hljs-keyword">if</span> __name__ == <span class="hljs-string">"__main__"</span>:
+   main()
+</code><div class="uc-code-block-copy-button-wrapper"><button aria-label="Copy code" class="uc-code-block-copy-button google-symbols">content_copy</button></div></pre>
+<p>Return to the project root:</p>
+<pre class="uc-code-block"><code id="code-block-1790156758155-10" data-processing="yes" data-highlighted="yes" class="hljs language-gams"><span class="hljs-function"><span class="hljs-title">cd</span></span> ..
+</code><div class="uc-code-block-copy-button-wrapper"><button aria-label="Copy code" class="uc-code-block-copy-button google-symbols">content_copy</button></div></pre>
+<p>Convert Deformable DETR predictions:</p>
+<pre class="uc-code-block"><code id="code-block-1790156758155-11" data-processing="yes" data-highlighted="yes" class="hljs language-stylus">python convert_to_submission<span class="hljs-selector-class">.py</span> \
+ <span class="hljs-attr">--pred</span> mm/work_dirs/deformable-detr_r50/test<span class="hljs-selector-class">.bbox</span><span class="hljs-selector-class">.json</span> \
+ <span class="hljs-attr">--test</span> data/test<span class="hljs-selector-class">.json</span> \
+ <span class="hljs-attr">--output</span> submission<span class="hljs-selector-class">.csv</span>
+</code><div class="uc-code-block-copy-button-wrapper"><button aria-label="Copy code" class="uc-code-block-copy-button google-symbols">content_copy</button></div></pre>
+<p>Convert Faster R-CNN predictions:</p>
+<pre class="uc-code-block"><code id="code-block-1790156758155-12" data-processing="yes" data-highlighted="yes" class="hljs language-stylus">python convert_to_submission<span class="hljs-selector-class">.py</span> \
+ <span class="hljs-attr">--pred</span> mm/work_dirs/faster-rcnn_r50_fpn_giou_20e/test<span class="hljs-selector-class">.bbox</span><span class="hljs-selector-class">.json</span> \
+ <span class="hljs-attr">--test</span> data/test<span class="hljs-selector-class">.json</span> \
+ <span class="hljs-attr">--output</span> submission<span class="hljs-selector-class">.csv</span>
+</code><div class="uc-code-block-copy-button-wrapper"><button aria-label="Copy code" class="uc-code-block-copy-button google-symbols">content_copy</button></div></pre>
+<h3>Expected Output</h3>
+<pre class="uc-code-block"><code id="code-block-1790156758155-13" data-processing="yes" data-highlighted="yes" class="hljs language-dart"><span class="hljs-title class_">Loaded</span> <span class="hljs-number">10310</span> predictions from mm/work_dirs/faster-rcnn_r50_fpn_giou_20e/test.bbox.json
+<span class="hljs-title class_">Loaded</span> <span class="hljs-number">2000</span> image <span class="hljs-title class_">IDs</span> from data/test.json
+<span class="hljs-title class_">Processing</span> <span class="hljs-number">2000</span> unique images
+✓ <span class="hljs-title class_">Saved</span> submission to submission.csv
+ - <span class="hljs-number">2000</span> rows (one per image)
+ - <span class="hljs-number">1997</span> images <span class="hljs-keyword">with</span> predictions
+ - <span class="hljs-number">3</span> images <span class="hljs-keyword">with</span> empty predictions
+ - <span class="hljs-number">10310</span> total predictions
+✓ <span class="hljs-title class_">Done</span>! <span class="hljs-title class_">You</span> can now submit submission.csv to <span class="hljs-title class_">Kaggle</span>
+</code><div class="uc-code-block-copy-button-wrapper"><button aria-label="Copy code" class="uc-code-block-copy-button google-symbols">content_copy</button></div></pre>
+<h2>Step 3: Upload to Kaggle</h2>
+<ol>
+<li>Open the Kaggle competition page.</li>
+<li>Click <strong>Submit Predictions</strong>.</li>
+<li>Upload <code>submission.csv</code>.</li>
+<li>Add your <strong>name and student ID</strong> to the submission description.</li>
+<li>Click <strong>Make Submission</strong>.</li>
+</ol>
+<h1>Validation-Set Verification</h1>
+<p>Before generating the final test predictions, verify the prediction and evaluation pipeline using the validation set.</p>
+<h2>Step 1: Update the Data Configuration</h2>
+<p>Modify <code>test_dataloader</code> and <code>test_evaluator</code> in the following file so that they use the validation set:</p>
+<pre class="uc-code-block"><code id="code-block-1790156758155-14" data-processing="yes" data-highlighted="yes" class="hljs language-haskell"><span class="hljs-title">mm</span>/config/<span class="hljs-class"><span class="hljs-keyword">data</span>.py</span>
+</code><div class="uc-code-block-copy-button-wrapper"><button aria-label="Copy code" class="uc-code-block-copy-button google-symbols">content_copy</button></div></pre>
+<h2>Step 2: Run Inference</h2>
+<p>From the <code>mm</code> directory, run:</p>
+<pre class="uc-code-block"><code id="code-block-1790156758155-15" data-processing="yes" data-highlighted="yes" class="hljs language-apache"><span class="hljs-attribute">bash</span> tools/dist_test.sh <span class="hljs-punctuation">\
+</span> config/faster-rcnn_r50_fpn_giou_20e.py <span class="hljs-punctuation">\
+</span> work_dirs/faster-rcnn_r50_fpn_giou_20e/epoch_20.pth <span class="hljs-punctuation">\
+</span> <span class="hljs-number">1</span>
+</code><div class="uc-code-block-copy-button-wrapper"><button aria-label="Copy code" class="uc-code-block-copy-button google-symbols">content_copy</button></div></pre>
+<h2>Step 3: Evaluate the Predictions</h2>
+<p>Return to the project root if necessary, and run:</p>
+<pre class="uc-code-block"><code id="code-block-1790156758155-16" data-processing="yes" data-highlighted="yes" class="hljs language-stylus">python eval<span class="hljs-selector-class">.py</span> \
+ <span class="hljs-attr">--gt</span> data/val<span class="hljs-selector-class">.json</span> \
+ <span class="hljs-attr">--pred</span> mm/work_dirs/faster-rcnn_r50_fpn_giou_20e/test<span class="hljs-selector-class">.bbox</span><span class="hljs-selector-class">.json</span>
+</code><div class="uc-code-block-copy-button-wrapper"><button aria-label="Copy code" class="uc-code-block-copy-button google-symbols">content_copy</button></div></pre>
+<h1>Visualization</h1>
+<h2>Inspect the Dataset</h2>
+<pre class="uc-code-block"><code id="code-block-1790156758155-17" data-processing="yes" data-highlighted="yes" class="hljs language-vim"><span class="hljs-keyword">cd</span> tools
+<span class="hljs-keyword">python</span> browse_dataset.<span class="hljs-keyword">py</span> \
+ ../mm/config/deformable-detr_r50.<span class="hljs-keyword">py</span> \
+ --output-dir vis
+</code><div class="uc-code-block-copy-button-wrapper"><button aria-label="Copy code" class="uc-code-block-copy-button google-symbols">content_copy</button></div></pre>
+<h2>Visualize Prediction Results</h2>
+<p>From the <code>mm</code> directory, run:</p>
+<pre class="uc-code-block"><code id="code-block-1790156758155-18" data-processing="yes" data-highlighted="yes" class="hljs language-apache"><span class="hljs-attribute">bash</span> tools/dist_test.sh <span class="hljs-punctuation">\
+</span> config/faster-rcnn_r50_fpn_giou_20e.py <span class="hljs-punctuation">\
+</span> work_dirs/faster-rcnn_r50_fpn_giou_20e/epoch_20.pth <span class="hljs-punctuation">\
+</span> <span class="hljs-number">4</span> <span class="hljs-punctuation">\
+</span> --show <span class="hljs-punctuation">\
+</span> --show-dir vis
+</code><div class="uc-code-block-copy-button-wrapper"><button aria-label="Copy code" class="uc-code-block-copy-button google-symbols">content_copy</button></div></pre></div></div></div></div></div><div id="citation" class="sc-lOYQE"><div class="sc-iBjNZB jenLZQ" style="border-top: 0px; border-bottom: 0px;"><div class="sc-efsgwo hmbvwr"><div id="citation" class="sc-hQiSkx kBpNRn"><div class="sc-gMbYBv dMhczi"><div class="sc-hIiaOW kWLLsR"><div class="sc-jnQJZN kniHSZ"><h3 class="sc-iqkkDd sc-kjWMno kpzoPI NBYYU">Citation</h3></div></div><button aria-label="Copy link" title="Copy link" class="sc-iUlCMS khkpoM google-symbols notranslate">link</button></div></div><button aria-label="Collapse Citation" title="Collapse Citation" class="sc-iUlCMS khkpoM google-symbols notranslate" aria-expanded="true" style="flex-shrink: 0;">keyboard_arrow_up</button></div><div><div class="sc-jfrqHV ixgAvK"><p class="sc-fFCZOx sc-fhyjHI bHWxbY hhPhec">Junwei Liang. AIAA 4220 Embodied AI EgoObject Detection Homework. https://www.kaggle.com/competitions/aiaa-4220-embodied-ai-ego-object-detection-homework, 2026. Kaggle.</p><button class="sc-kLEbxe kidnzc" tabindex="0" role="button" style="flex-shrink: 0;"><span class="sc-dlwHGs kJOOpJ">Cite</span></button><div></div></div></div></div></div></div>
+<div class="sc-ilnrqe fWuETc"><h1>Resource Directory</h1>
+<p>This directory contains essential resources for the 2D Object Detection project, including datasets, evaluation tools, and model configurations.</p>
+<h2>Directory Structure</h2>
+<pre class="uc-code-block"><code id="code-block-1789992613333-0" data-processing="yes" data-highlighted="yes" class="hljs language-nix">resource<span class="hljs-symbol">/</span>
+├── data<span class="hljs-symbol">/</span>       <span class="hljs-comment"># Dataset files and configurations</span>
+├── mm<span class="hljs-symbol">/</span>         <span class="hljs-comment"># MMDetection framework implementation</span>
+├── eval.py     <span class="hljs-comment"># COCO-style evaluation script</span>
+└── README.md   <span class="hljs-comment"># This file</span>
+</code><div class="uc-code-block-copy-button-wrapper"><button aria-label="Copy code" class="uc-code-block-copy-button google-symbols">content_copy</button></div></pre>
+<h2>📊 Dataset (<code>data/</code>)</h2>
+<p>The <code>data/</code> directory contains a subset of the <a href="https://arxiv.org/abs/2309.08816" target="_blank" aria-label="EgoObjects dataset (opens in a new tab)" rel="noreferrer nofollow">EgoObjects dataset</a> for first-person-perspective object detection.</p>
+<ul>
+<li><strong>Categories:</strong> 10 predefined object classes</li>
+<li><strong>Format:</strong> COCO-style JSON annotations</li>
+<li><strong>Listed Classes:</strong> Box, book, bottle, chair, mug, door, shelf, plate, and sofa</li>
+</ul>
+<h3>Dataset Structure</h3>
+<pre class="uc-code-block"><code id="code-block-1789992613333-1" data-processing="yes" data-highlighted="yes" class="hljs language-nix">data<span class="hljs-symbol">/</span>
+├── images<span class="hljs-symbol">/</span>
+│   ├── train<span class="hljs-symbol">/</span>        <span class="hljs-comment"># 10,000 training images</span>
+│   ├── val<span class="hljs-symbol">/</span>          <span class="hljs-comment"># 1,000 validation images</span>
+│   └── test<span class="hljs-symbol">/</span>         <span class="hljs-comment"># 2,000 test images</span>
+├── labels<span class="hljs-symbol">/</span>           <span class="hljs-comment"># Auto-generated YOLO-format labels</span>
+├── train.json        <span class="hljs-comment"># Training annotations in COCO format</span>
+├── val.json          <span class="hljs-comment"># Validation annotations in COCO format</span>
+├── test.json         <span class="hljs-comment"># Test metadata without labels</span>
+└── dataset.yaml      <span class="hljs-comment"># YOLO dataset configuration</span>
+</code><div class="uc-code-block-copy-button-wrapper"><button aria-label="Copy code" class="uc-code-block-copy-button google-symbols">content_copy</button></div></pre>
+<h3>Dataset Configuration (<code>dataset.yaml</code>)</h3>
+<p>The dataset configuration:</p>
+<ul>
+<li>Defines the 10 object categories</li>
+<li>Specifies the dataset paths used for YOLO training</li>
+<li>Is compatible with the Ultralytics framework</li>
+</ul>
+<h2>🔧 MMDetection Framework (<code>mm/</code>)</h2>
+<p>The <code>mm/</code> directory contains a complete MMDetection-based implementation for training and evaluating advanced object detection models.</p>
+<h3>Configuration Files (<code>mm/config/</code>)</h3>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>data.py</code></td>
+<td>Dataset configuration and data-processing pipeline</td>
+</tr>
+<tr>
+<td><code>default_runtime.py</code></td>
+<td>Runtime settings and hooks</td>
+</tr>
+<tr>
+<td><code>faster-rcnn_r50_fpn_giou_20e.py</code></td>
+<td>Faster R-CNN configuration</td>
+</tr>
+<tr>
+<td><code>deformable-detr_r50.py</code></td>
+<td>Deformable DETR configuration</td>
+</tr>
+<tr>
+<td><code>schedule_20e.py</code></td>
+<td>Training schedule settings</td>
+</tr>
+</tbody>
+</table>
+<h3>Tools (<code>mm/tools/</code>)</h3>
+<p>The tools directory includes:</p>
+<ul>
+<li>Training scripts such as <code>train.py</code> and <code>dist_train.sh</code></li>
+<li>Testing scripts such as <code>test.py</code> and <code>dist_test.sh</code></li>
+<li>Model evaluation and analysis tools</li>
+<li>Dataset converters</li>
+<li>Deployment utilities</li>
+</ul>
+<h3>Dataset Visualization (<code>mm/browse_dataset.py</code>)</h3>
+<p>Browse the dataset and visualize its annotations:</p>
+<pre class="uc-code-block"><code id="code-block-1789992613333-2" data-processing="yes" data-highlighted="yes" class="hljs language-vim"><span class="hljs-keyword">cd</span> mm
+<span class="hljs-keyword">python</span> browse_dataset.<span class="hljs-keyword">py</span> \
+ config/faster-rcnn_r50_fpn_giou_20e.<span class="hljs-keyword">py</span> \
+ --output-dir vis
+</code><div class="uc-code-block-copy-button-wrapper"><button aria-label="Copy code" class="uc-code-block-copy-button google-symbols">content_copy</button></div></pre>
+<h2>📈 Evaluation Tool (<code>eval.py</code>)</h2>
+<p>The <code>eval.py</code> script provides COCO-style evaluation for assessing model performance.</p>
+<h3>Features</h3>
+<ul>
+<li>Standard COCO metrics:<ul>
+<li>AP@0.5</li>
+<li>AP@0.75</li>
+<li>AP@0.5:0.95</li></ul></li>
+<li>Per-category performance analysis</li>
+<li>Support for multiple IoU types, including bounding boxes, segmentation masks, and keypoints</li>
+<li>Submission-format validation</li>
+</ul>
+<h3>Usage</h3>
+<pre class="uc-code-block"><code id="code-block-1789992613333-3" data-processing="yes" data-highlighted="yes" class="hljs language-livescript">python <span class="hljs-built_in">eval</span>.py <span class="hljs-string">\</span>
+ --gt data/val.json <span class="hljs-string">\</span>
+ --pred path/<span class="hljs-keyword">to</span>/predictions.json <span class="hljs-string">\</span>
+ --per-<span class="hljs-keyword">class</span>
+</code><div class="uc-code-block-copy-button-wrapper"><button aria-label="Copy code" class="uc-code-block-copy-button google-symbols">content_copy</button></div></pre>
+<h3>Arguments</h3>
+<table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--gt</code></td>
+<td>Path to the ground-truth COCO JSON file</td>
+</tr>
+<tr>
+<td><code>--pred</code></td>
+<td>Path to the predictions JSON file</td>
+</tr>
+<tr>
+<td><code>--types</code></td>
+<td>IoU types to evaluate; defaults to <code>bbox</code></td>
+</tr>
+<tr>
+<td><code>--per-class</code></td>
+<td>Prints AP scores for each object category</td>
+</tr>
+</tbody>
+</table>
+<h3>Expected Prediction Format</h3>
+<p>The evaluation script expects predictions in COCO format:</p>
+<pre class="uc-code-block"><code id="code-block-1789992613333-4" data-processing="yes" data-highlighted="yes" class="hljs language-prolog">[
+ {
+   <span class="hljs-string">"image_id"</span>: <span class="hljs-number">12345</span>,
+   <span class="hljs-string">"category_id"</span>: <span class="hljs-number">1</span>,
+   <span class="hljs-string">"bbox"</span>: [<span class="hljs-number">100</span>, <span class="hljs-number">150</span>, <span class="hljs-number">200</span>, <span class="hljs-number">250</span>],
+   <span class="hljs-string">"score"</span>: <span class="hljs-number">0.95</span>
+ }
+]
+</code><div class="uc-code-block-copy-button-wrapper"><button aria-label="Copy code" class="uc-code-block-copy-button google-symbols">content_copy</button></div></pre>
+<p>The bounding box uses the following format:</p>
+<pre class="uc-code-block"><code id="code-block-1789992613333-5" data-processing="yes" data-highlighted="yes" class="hljs language-arduino">[x_min, y_min, width, height]
+</code><div class="uc-code-block-copy-button-wrapper"><button aria-label="Copy code" class="uc-code-block-copy-button google-symbols">content_copy</button></div></pre>
+<h2>🎯 Model Baselines</h2>
+<h3>Faster R-CNN</h3>
+<ul>
+<li><strong>Architecture:</strong> ResNet-50 backbone with a Feature Pyramid Network (FPN)</li>
+<li><strong>Loss:</strong> GIoU loss for improved localization</li>
+<li><strong>Expected AP@0.5:0.95:</strong> Approximately 0.759 on the validation set</li>
+</ul>
+<h3>Deformable DETR</h3>
+<ul>
+<li><strong>Architecture:</strong> ResNet-50 backbone with deformable attention</li>
+<li><strong>Training:</strong> End-to-end Transformer-based detection</li>
+<li><strong>Expected AP@0.5:0.95:</strong> Approximately 0.788 on the validation set</li>
+</ul>
+<h2>🚀 Quick Start</h2>
+<h3>1. Set Up the Environment</h3>
+<p>Install the MMDetection dependencies:</p>
+<pre class="uc-code-block"><code id="code-block-1789992613333-6" data-processing="yes" data-highlighted="yes" class="hljs language-apache"><span class="hljs-attribute">pip</span> install openmim
+<span class="hljs-attribute">mim</span> install mmengine==<span class="hljs-number">0</span>.<span class="hljs-number">10</span>.<span class="hljs-number">7</span> mmcv==<span class="hljs-number">2</span>.<span class="hljs-number">1</span>.<span class="hljs-number">0</span> mmdet==<span class="hljs-number">3</span>.<span class="hljs-number">3</span>.<span class="hljs-number">0</span>
+</code><div class="uc-code-block-copy-button-wrapper"><button aria-label="Copy code" class="uc-code-block-copy-button google-symbols">content_copy</button></div></pre>
+<p>Install the evaluation dependencies:</p>
+<pre class="uc-code-block"><code id="code-block-1789992613333-7" data-processing="yes" data-highlighted="yes" class="hljs language-cmake">pip <span class="hljs-keyword">install</span> pycocotools
+</code><div class="uc-code-block-copy-button-wrapper"><button aria-label="Copy code" class="uc-code-block-copy-button google-symbols">content_copy</button></div></pre>
+<h3>2. Train a Model</h3>
+<p>Change to the MMDetection directory:</p>
+<pre class="uc-code-block"><code id="code-block-1789992613333-8" data-processing="yes" data-highlighted="yes" class="hljs language-bash"><span class="hljs-built_in">cd</span> mm
+</code><div class="uc-code-block-copy-button-wrapper"><button aria-label="Copy code" class="uc-code-block-copy-button google-symbols">content_copy</button></div></pre>
+<p>Start distributed training using four GPUs:</p>
+<pre class="uc-code-block"><code id="code-block-1789992613333-9" data-processing="yes" data-highlighted="yes" class="hljs language-apache"><span class="hljs-attribute">bash</span> tools/dist_train.sh <span class="hljs-punctuation">\
+</span> config/faster-rcnn_r50_fpn_giou_20e.py <span class="hljs-punctuation">\
+</span> <span class="hljs-number">4</span>
+</code><div class="uc-code-block-copy-button-wrapper"><button aria-label="Copy code" class="uc-code-block-copy-button google-symbols">content_copy</button></div></pre>
+<h3>3. Evaluate the Model</h3>
+<p>Generate predictions:</p>
+<pre class="uc-code-block"><code id="code-block-1789992613333-10" data-processing="yes" data-highlighted="yes" class="hljs language-apache"><span class="hljs-attribute">bash</span> tools/dist_test.sh <span class="hljs-punctuation">\
+</span> config/faster-rcnn_r50_fpn_giou_20e.py <span class="hljs-punctuation">\
+</span> work_dirs/faster-rcnn_r50_fpn_giou_20e/epoch_20.pth <span class="hljs-punctuation">\
+</span> <span class="hljs-number">4</span>
+</code><div class="uc-code-block-copy-button-wrapper"><button aria-label="Copy code" class="uc-code-block-copy-button google-symbols">content_copy</button></div></pre>
+<p>Return to the resource directory:</p>
+<pre class="uc-code-block"><code id="code-block-1789992613333-11" data-processing="yes" data-highlighted="yes" class="hljs language-gams"><span class="hljs-function"><span class="hljs-title">cd</span></span> ..
+</code><div class="uc-code-block-copy-button-wrapper"><button aria-label="Copy code" class="uc-code-block-copy-button google-symbols">content_copy</button></div></pre>
+<p>Evaluate the predictions:</p>
+<pre class="uc-code-block"><code id="code-block-1789992613333-12" data-processing="yes" data-highlighted="yes" class="hljs language-stylus">python eval<span class="hljs-selector-class">.py</span> \
+ <span class="hljs-attr">--gt</span> data/val<span class="hljs-selector-class">.json</span> \
+ <span class="hljs-attr">--pred</span> mm/work_dirs/faster-rcnn_r50_fpn_giou_20e/test<span class="hljs-selector-class">.bbox</span><span class="hljs-selector-class">.json</span> \
+ <span class="hljs-attr">--per-class</span>
+</code><div class="uc-code-block-copy-button-wrapper"><button aria-label="Copy code" class="uc-code-block-copy-button google-symbols">content_copy</button></div></pre>
+<h2>📝 Notes</h2>
+<ul>
+<li>All configurations are optimized for the provided dataset.</li>
+<li>The evaluation script validates the submission format before final testing.</li>
+<li>Dataset visualization tools can help identify annotation-quality issues.</li>
+<li>Multiple model architectures are provided for comparison.</li>
+</ul>
+<h2>🔍 Troubleshooting</h2>
+<ul>
+<li><strong>Format Validation:</strong> Always test your predictions on the validation set before making the final submission.</li>
+<li><strong>Category IDs:</strong> Ensure that prediction <code>category_id</code> values match the dataset annotations.</li>
+<li><strong>Memory Issues:</strong> Reduce the batch size in the configuration file if GPU memory is limited.</li>
+<li><strong>Path Issues:</strong> Use absolute paths when working across different directories.</li>
+</ul></div>
