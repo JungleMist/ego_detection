@@ -10,9 +10,14 @@ if [ "$(uname -m)" != x86_64 ]; then
     echo "The cu128 uv.lock targets Linux x86_64; found $(uname -m)." >&2
     exit 2
 fi
+# The caller may have activated the root Python 3.13 environment. Both uv
+# commands below explicitly target the independent Python 3.10 CUDA project.
+unset VIRTUAL_ENV
+export UV_HTTP_TIMEOUT="${UV_HTTP_TIMEOUT:-300}"
+export UV_HTTP_RETRIES="${UV_HTTP_RETRIES:-5}"
 venv_path="$(pwd)/environments/cu128/.venv"
 if [ ! -f "$venv_path/pyvenv.cfg" ]; then
-    uv venv --python 3.10 "$venv_path"
+    uv venv --project environments/cu128 --python 3.10 "$venv_path"
 fi
 "$venv_path/bin/python" scripts/install_cuda_toolkit_cu128.py "$venv_path"
 export CUDA_HOME="$venv_path/cuda"

@@ -123,6 +123,11 @@ On the Linux x86-64 server, run:
 bash scripts/setup_cuda_cu128.sh
 ```
 
+If a large wheel download times out, rerun the same command. The script reuses
+the CUDA installation and uv's download cache. It defaults to a 300-second HTTP
+read timeout and five retries; these can be overridden with `UV_HTTP_TIMEOUT`
+and `UV_HTTP_RETRIES`.
+
 The script creates `environments/cu128/.venv`, installs NVIDIA's pinned CUDA
 12.8.1 compiler, runtime headers/libraries, and CCCL archives into `.venv/cuda`,
 verifies their SHA-256 checksums against NVIDIA's
