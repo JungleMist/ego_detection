@@ -58,6 +58,7 @@ ego_detection/
 ├── resource/                        # Supplied data, configs, and evaluator; see below
 ├── scripts/
 │   ├── check_data.sh
+│   ├── install_cuda_toolkit_cu128.py # Pinned NVIDIA CUDA components in uv venv
 │   ├── run_baseline.sh             # uv Python or EGO_PYTHON CUDA environment
 │   └── setup_cuda_cu128.sh         # Linux CUDA 12.8 uv sync and preflight
 ├── src/ego_detection/
@@ -116,16 +117,24 @@ and [torchvision](https://download.pytorch.org/whl/cu128/torchvision/) indexes.
 The two uv locks are independent; do not use the root
 `uv sync` for CUDA training.
 
-On the Linux server, install a CUDA **12.8 toolkit with `nvcc`** and then run:
+On the Linux x86-64 server, run:
 
 ```bash
 bash scripts/setup_cuda_cu128.sh
 ```
 
-The script runs `uv sync --project environments/cu128 --locked` and checks
+The script creates `environments/cu128/.venv`, installs NVIDIA's pinned CUDA
+12.8.1 compiler, runtime headers/libraries, and CCCL archives into `.venv/cuda`,
+verifies their SHA-256 checksums against NVIDIA's
+[CUDA 12.8.1 manifest](https://developer.download.nvidia.com/compute/cuda/redist/redistrib_12.8.1.json),
+and sets `CUDA_HOME` to this local toolkit.
+It then runs `uv sync --project environments/cu128 --locked` and checks
 PyTorch's CUDA runtime plus both baseline-specific MMCV ops. MMCV 2.1.0 has no
 confirmed official cu128 wheel for this stack; uv builds its CUDA ops from
-source, which requires the local toolkit to match the PyTorch CUDA runtime.
+source with the local toolkit. The server still needs a compatible NVIDIA driver
+and a C++ host compiler (GCC/G++). NVIDIA's PyPI `nvidia-cuda-nvcc-cu12` Linux
+wheel does not contain the `nvcc` executable, so the script uses NVIDIA's
+[CUDA component archives](https://docs.nvidia.com/cuda/archive/12.8.0/cuda-installation-guide-linux/#tarball-and-zip-archive-deliverables).
 The pinned MMCV/MMDetection versions follow the
 [MMDetection 3.3.0 compatibility table](https://github.com/open-mmlab/mmdetection/blob/main/docs/en/notes/faq.md).
 The lock was resolved from macOS for Linux x86-64, but compilation and full

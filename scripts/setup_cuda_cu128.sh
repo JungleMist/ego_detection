@@ -10,23 +10,23 @@ if [ "$(uname -m)" != x86_64 ]; then
     echo "The cu128 uv.lock targets Linux x86_64; found $(uname -m)." >&2
     exit 2
 fi
-if ! command -v nvcc >/dev/null 2>&1; then
-    echo "CUDA Toolkit 12.8 with nvcc is required to compile MMCV 2.1.0." >&2
+venv_path="$(pwd)/environments/cu128/.venv"
+if [ ! -f "$venv_path/pyvenv.cfg" ]; then
+    uv venv --python 3.10 "$venv_path"
+fi
+"$venv_path/bin/python" scripts/install_cuda_toolkit_cu128.py "$venv_path"
+export CUDA_HOME="$venv_path/cuda"
+export PATH="$CUDA_HOME/bin:$PATH"
+export LD_LIBRARY_PATH="$CUDA_HOME/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+if [[ "$("$CUDA_HOME/bin/nvcc" --version)" != *"release 12.8"* ]]; then
+    echo "The uv-local nvcc must report CUDA Toolkit 12.8." >&2
     exit 2
 fi
-if [[ "$(nvcc --version)" != *"release 12.8"* ]]; then
-    echo "nvcc must report CUDA Toolkit 12.8 for this cu128 PyTorch environment." >&2
-    exit 2
-fi
-
-nvcc_path="$(readlink -f "$(command -v nvcc)")"
-cuda_home_default="$(dirname "$(dirname "$nvcc_path")")"
-export CUDA_HOME="${CUDA_HOME:-$cuda_home_default}"
 export MMCV_WITH_OPS=1
 export MAX_JOBS="${MAX_JOBS:-2}"
 
 uv sync --project environments/cu128 --locked
-python_bin="$(pwd)/environments/cu128/.venv/bin/python"
+python_bin="$venv_path/bin/python"
 PYTHONPATH="$(pwd)/src${PYTHONPATH:+:$PYTHONPATH}" "$python_bin" -c \
   'import torch; assert torch.version.cuda == "12.8", torch.version.cuda; print(torch.__version__, torch.version.cuda)'
 PYTHONPATH="$(pwd)/src${PYTHONPATH:+:$PYTHONPATH}" "$python_bin" -m ego_detection check-training-env \
