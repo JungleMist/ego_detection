@@ -30,6 +30,40 @@ fi
 export MMCV_WITH_OPS=1
 export MAX_JOBS="${MAX_JOBS:-2}"
 
+# PyTorch's CUDA headers include cuSPARSE, cuBLAS, and cuSOLVER headers. The
+# matching NVIDIA wheels contain them outside CUDA_HOME/include, so install
+# those wheels before MMCV and expose their include directories to both nvcc
+# and the host C++ compiler.
+get_nvidia_include_dirs() {
+    "$venv_path/bin/python" - <<'PY'
+from pathlib import Path
+import sysconfig
+
+root = Path(sysconfig.get_paths()["purelib"]) / "nvidia"
+headers = {
+    "cusparse": "cusparse.h",
+    "cublas": "cublas_v2.h",
+    "cusolver": "cusolverDn.h",
+}
+paths = [root / package / "include" for package in headers]
+missing = [str(path / header) for (package, header), path in zip(headers.items(), paths)
+           if not (path / header).is_file()]
+if missing:
+    raise SystemExit("Missing NVIDIA wheel headers: " + ", ".join(missing))
+print(":".join(map(str, paths)))
+PY
+}
+
+if ! cuda_include_path="$(get_nvidia_include_dirs 2>/dev/null)"; then
+    uv sync --project environments/cu128 --locked --no-install-package mmcv
+    cuda_include_path="$(get_nvidia_include_dirs)"
+fi
+export CPATH="$cuda_include_path${CPATH:+:$CPATH}"
+IFS=: read -r -a cuda_include_dirs <<< "$cuda_include_path"
+for include_dir in "${cuda_include_dirs[@]}"; do
+    export NVCC_PREPEND_FLAGS="${NVCC_PREPEND_FLAGS:+$NVCC_PREPEND_FLAGS }-I$include_dir"
+done
+
 uv sync --project environments/cu128 --locked
 python_bin="$venv_path/bin/python"
 PYTHONPATH="$(pwd)/src${PYTHONPATH:+:$PYTHONPATH}" "$python_bin" -c \

@@ -136,8 +136,11 @@ and sets `CUDA_HOME` to this local toolkit.
 It then runs `uv sync --project environments/cu128 --locked` and checks
 PyTorch's CUDA runtime plus both baseline-specific MMCV ops. MMCV 2.1.0 has no
 confirmed official cu128 wheel for this stack; uv builds its CUDA ops from
-source with the local toolkit. The server still needs a compatible NVIDIA driver
-and a C++ host compiler (GCC/G++). NVIDIA's PyPI `nvidia-cuda-nvcc-cu12` Linux
+source with the local toolkit. Before building MMCV, the script installs the
+locked NVIDIA wheels and adds their cuSPARSE, cuBLAS, and cuSOLVER header
+directories to the C++ and nvcc include paths. The server still needs a
+compatible NVIDIA driver and a C++ host compiler (GCC/G++). NVIDIA's PyPI
+`nvidia-cuda-nvcc-cu12` Linux
 wheel does not contain the `nvcc` executable, so the script uses NVIDIA's
 [CUDA component archives](https://docs.nvidia.com/cuda/archive/12.8.0/cuda-installation-guide-linux/#tarball-and-zip-archive-deliverables).
 The pinned MMCV/MMDetection versions follow the
