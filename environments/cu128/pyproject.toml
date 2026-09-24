@@ -1,0 +1,48 @@
+[project]
+name = "ego-detection-cu128"
+version = "0.1.0"
+description = "Linux CUDA 12.8 environment for the AIAA 4220 MMDetection baselines"
+requires-python = ">=3.10,<3.11"
+dependencies = [
+    "numpy==1.26.4",
+    "torch==2.7.1+cu128",
+    "torchvision==0.22.1+cu128",
+    "mmengine==0.10.7",
+    "mmcv==2.1.0",
+    "mmdet==3.3.0",
+    "pycocotools>=2.0.8,<3",
+    "setuptools>=69,<81",
+    "wheel>=0.43",
+    "ninja>=1.11",
+]
+
+[tool.uv]
+package = false
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
+required-environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
+no-build-isolation-package = ["mmcv"]
+
+# MMCV 2.1.0's sdist imports build packages while preparing metadata. Supply
+# its published runtime requirements so uv can lock on a non-CUDA host.
+[[tool.uv.dependency-metadata]]
+name = "mmcv"
+version = "2.1.0"
+requires-dist = [
+    "addict",
+    "mmengine>=0.3.0",
+    "numpy",
+    "packaging",
+    "Pillow",
+    "pyyaml",
+    "yapf",
+    "opencv-python>=3",
+]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+torchvision = { index = "pytorch-cu128" }
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true

@@ -49,12 +49,17 @@ ego_detection/
 │   ├── AIAA_4220_Project_2_Grading_Rubric.docx
 │   ├── AIAA_4220_Project_2_Report_Template.docx
 │   └── overview.html               # Saved Kaggle competition overview
+├── environments/
+│   └── cu128/                      # Locked Linux Python 3.10 / CUDA 12.8 uv project
+│       ├── pyproject.toml
+│       └── uv.lock
 ├── requirements/
-│   └── course.txt                  # Pinned course MMDetection stack
+│   └── course.txt                  # Original course MMDetection pins
 ├── resource/                        # Supplied data, configs, and evaluator; see below
 ├── scripts/
 │   ├── check_data.sh
-│   └── run_baseline.sh            # uv Python or EGO_PYTHON CUDA environment
+│   ├── run_baseline.sh             # uv Python or EGO_PYTHON CUDA environment
+│   └── setup_cuda_cu128.sh         # Linux CUDA 12.8 uv sync and preflight
 ├── src/ego_detection/
 │   ├── __main__.py                 # Command line interface
 │   ├── data.py                     # COCO checks, category mapping, fingerprints
@@ -94,50 +99,39 @@ resource/
 
 ## Environment (uv)
 
-The existing `pyproject.toml` and `uv.lock` describe the core environment:
+The root `pyproject.toml` and `uv.lock` describe the macOS MPS development
+environment:
 
 ```bash
 uv sync --locked
 ```
 
-On a training machine with a compatible PyTorch/CUDA and MMCV wheel stack,
-install the course-specific packages into the same uv environment:
+The Linux CUDA server uses the separate, locked
+`environments/cu128/pyproject.toml` project. It pins Python 3.10, PyTorch
+2.7.1+cu128, torchvision 0.22.1+cu128, NumPy 1.26.4, MMEngine 0.10.7,
+MMCV 2.1.0, and MMDetection 3.3.0. uv obtains the PyTorch packages from its
+[explicit CUDA 12.8 index](https://docs.astral.sh/uv/guides/integration/pytorch/);
+the pinned Linux wheels appear in the official [PyTorch torch](https://download.pytorch.org/whl/cu128/torch/)
+and [torchvision](https://download.pytorch.org/whl/cu128/torchvision/) indexes.
+The two uv locks are independent; do not use the root
+`uv sync` for CUDA training.
+
+On the Linux server, install a CUDA **12.8 toolkit with `nvcc`** and then run:
 
 ```bash
-uv pip install -r requirements/course.txt
-uv run --no-sync python -m ego_detection environment
+bash scripts/setup_cuda_cu128.sh
 ```
 
-The saved Kaggle guide illustrates a Python 3.9 environment with PyTorch 2.4.1,
-torchvision 0.19.1, and CUDA 12.1 wheels; it also specifies MMEngine 0.10.7,
-MMCV 2.1.0, and MMDetection 3.3.0. This repository's current uv environment
-uses Python 3.13 and a different PyTorch stack, so confirm binary compatibility
-on the target training host. `uv run --no-sync` is deliberate: it keeps the
-course packages installed with `uv pip` rather than resynchronizing to the
-core-only lock. Each run records `uv pip freeze` in `environment-lock.txt`.
-
-For a Linux host that cannot use the repository's Python 3.13 lock, create a
-separate environment with uv. The source is loaded via `PYTHONPATH`, so this
-environment does not need to install the repository's macOS-oriented
-`pyproject.toml` dependencies:
-
-```bash
-uv venv --python 3.10 .venv-cuda
-uv pip install --python .venv-cuda/bin/python \
-  torch==2.4.1 torchvision==0.19.1 \
-  --index-url https://download.pytorch.org/whl/cu121
-uv pip install --python .venv-cuda/bin/python -r requirements/course.txt
-PYTHONPATH=src .venv-cuda/bin/python -m ego_detection check-training-env \
-  --config configs/baselines/faster_rcnn_r50_fpn_giou_20e.py --gpus 4
-PYTHONPATH=src .venv-cuda/bin/python -m ego_detection check-training-env \
-  --config configs/baselines/deformable_detr_r50.py --gpus 4
-```
-
-Choose the PyTorch wheel index to match the host's CUDA and driver. The pinned
-MMCV package may need a compatible binary wheel or a source build; both checks
-above import the model-specific compiled ops before any run directory is made.
-If these checks fail, resolve the environment first. This setup has not been
-executed on a Linux CUDA host.
+The script runs `uv sync --project environments/cu128 --locked` and checks
+PyTorch's CUDA runtime plus both baseline-specific MMCV ops. MMCV 2.1.0 has no
+confirmed official cu128 wheel for this stack; uv builds its CUDA ops from
+source, which requires the local toolkit to match the PyTorch CUDA runtime.
+The pinned MMCV/MMDetection versions follow the
+[MMDetection 3.3.0 compatibility table](https://github.com/open-mmlab/mmdetection/blob/main/docs/en/notes/faq.md).
+The lock was resolved from macOS for Linux x86-64, but compilation and full
+training have not been tested on the server. The saved Kaggle guide's older
+CUDA 12.1 instructions remain in `docs/overview.html` as source material.
+Each experiment records `uv pip freeze` in `environment-lock.txt`.
 
 ### Execution targets
 
@@ -181,10 +175,10 @@ evaluator, exports test predictions, validates both JSON files, and writes a
 manifest and environment record.
 
 ```bash
-EGO_PYTHON="$PWD/.venv-cuda/bin/python" bash scripts/run_baseline.sh \
+EGO_PYTHON="$PWD/environments/cu128/.venv/bin/python" bash scripts/run_baseline.sh \
   configs/baselines/faster_rcnn_r50_fpn_giou_20e.py 4
 
-EGO_PYTHON="$PWD/.venv-cuda/bin/python" bash scripts/run_baseline.sh \
+EGO_PYTHON="$PWD/environments/cu128/.venv/bin/python" bash scripts/run_baseline.sh \
   configs/baselines/deformable_detr_r50.py 4
 ```
 
