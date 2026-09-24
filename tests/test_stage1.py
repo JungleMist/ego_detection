@@ -1,11 +1,13 @@
 import json
+import os
 import tempfile
 import unittest
 from datetime import datetime
 from pathlib import Path
+from unittest.mock import patch
 
 from ego_detection.data import category_mapping, validate_dataset, write_clean_train
-from ego_detection.experiment import parse_official_metrics, set_head_classes
+from ego_detection.experiment import parse_official_metrics, run_baseline, set_head_classes
 from ego_detection.predictions import validate_predictions, xyxy_to_xywh
 from ego_detection.runs import new_run_dir, write_record
 from ego_detection.submission import export_submission, validate_submission
@@ -72,6 +74,16 @@ Average Precision  (AP) @[ IoU=0.75      | area=   all | maxDets=100 ] = 0.800
         config = {"model": {"bbox_head": {"num_classes": 80}}}
         set_head_classes(config, "model.bbox_head.num_classes", 10)
         self.assertEqual(config["model"]["bbox_head"]["num_classes"], 10)
+
+    def test_baseline_sets_cublas_workspace_before_cuda_preflight(self):
+        with patch.dict(os.environ):
+            os.environ.pop("CUBLAS_WORKSPACE_CONFIG", None)
+            with patch("ego_detection.experiment.check_training_environment") as check, \
+                 patch("ego_detection.experiment.prepare", side_effect=RuntimeError("stop")):
+                check.side_effect = lambda *_: self.assertEqual(
+                    os.environ["CUBLAS_WORKSPACE_CONFIG"], ":4096:8")
+                with self.assertRaisesRegex(RuntimeError, "stop"):
+                    run_baseline(self.root / "config.py", self.root / "run", 1, self.root)
 
     def test_submission_contains_every_test_image(self):
         metadata = self.root / "test.json"

@@ -202,6 +202,11 @@ EGO_PYTHON="$PWD/environments/cu128/.venv/bin/python" bash scripts/run_baseline.
 Omit `EGO_PYTHON` when the repository uv environment has a working
 CUDA/MMDetection stack; the script uses `uv run --no-sync` by default.
 An explicit run directory is still accepted as the third argument.
+Both baseline configs enable deterministic PyTorch algorithms. The runner sets
+`CUBLAS_WORKSPACE_CONFIG=:4096:8` before CUDA training, or preserves an explicit
+`:16:8` setting, and records the actual value in `environment.txt`,
+`parameters.json`, and `manifest.json`. When invoking the supplied
+`resource/mm/tools/train.py` directly, set this variable before starting Python.
 
 ### Output and traceability
 

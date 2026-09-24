@@ -26,6 +26,16 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 COURSE_ROOT = PROJECT_ROOT / "resource"
 DATA_ROOT = COURSE_ROOT / "data"
 DEFAULT_CONFIG = PROJECT_ROOT / "configs/baselines/faster_rcnn_r50_fpn_giou_20e.py"
+VALID_CUBLAS_WORKSPACE_CONFIGS = {":4096:8", ":16:8"}
+
+
+def _configure_cublas_workspace() -> str:
+    """Configure cuBLAS before a deterministic CUDA training process starts."""
+    value = os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+    if value not in VALID_CUBLAS_WORKSPACE_CONFIGS:
+        raise ValueError("CUBLAS_WORKSPACE_CONFIG must be :4096:8 or :16:8 "
+                         "for deterministic CUDA training")
+    return value
 
 
 def _write_json(path: Path, value: dict) -> None:
@@ -49,7 +59,8 @@ def _version(package: str) -> str:
 def environment_text() -> str:
     lines = [f"UTC: {datetime.now(timezone.utc).isoformat()}", f"OS: {platform.platform()}",
              f"Python: {sys.version}", f"Executable: {sys.executable}",
-             f"Git commit: {_git('rev-parse', 'HEAD')}", f"Git status: {_git('status', '--short')}"]
+             f"Git commit: {_git('rev-parse', 'HEAD')}", f"Git status: {_git('status', '--short')}",
+             f"CUBLAS_WORKSPACE_CONFIG: {os.environ.get('CUBLAS_WORKSPACE_CONFIG', 'unset')}"]
     for name in ("torch", "torchvision", "mmengine", "mmcv", "mmdet", "pycocotools"):
         lines.append(f"{name}: {_version(name)}")
     try:
@@ -152,6 +163,8 @@ def prepare(config_path: Path, run_dir: Path, num_gpus: int, data_root: Path = D
         raise ValueError(f"dataset validation failed: {report['errors'][:5]}")
     Config = _require_mm()
     cfg = Config.fromfile(str(config_path))
+    if cfg.get("randomness", {}).get("deterministic", False):
+        _configure_cublas_workspace()
     category_names = tuple(item["name"] for item in report["categories"])
     head_path = cfg.get("class_head_path")
     if not isinstance(head_path, str):
@@ -193,6 +206,8 @@ def prepare(config_path: Path, run_dir: Path, num_gpus: int, data_root: Path = D
     seed = cfg.randomness.seed if "randomness" in cfg else None
     parameters = {"config_source": str(config_path), "data_root": str(data_root),
                   "gpu_count": num_gpus, "seed": seed,
+                  "deterministic": bool(cfg.get("randomness", {}).get("deterministic", False)),
+                  "cublas_workspace_config": os.environ.get("CUBLAS_WORKSPACE_CONFIG"),
                   "max_epochs": cfg.train_cfg.max_epochs,
                   "per_gpu_batch_size": cfg.train_dataloader.batch_size,
                   "global_batch_size": num_gpus * cfg.train_dataloader.batch_size,
@@ -254,6 +269,7 @@ def _checkpoint(run_dir: Path) -> Path:
 
 def train(run_dir: Path, num_gpus: int) -> Path:
     run_dir = run_dir.resolve()
+    cublas_workspace_config = _configure_cublas_workspace()
     _require_cuda(num_gpus)
     _require_mm()
     if num_gpus < 1:
@@ -271,7 +287,8 @@ def train(run_dir: Path, num_gpus: int) -> Path:
         command = [sys.executable, "-m", "torch.distributed.run", "--nproc_per_node", str(num_gpus),
                    str(tool), str(config), "--launcher", "pytorch", "--work-dir", str(run_dir)]
     _manifest(run_dir, status="training")
-    _manifest(run_dir, train_command=shlex.join(command))
+    _manifest(run_dir, train_command=shlex.join(command),
+              cublas_workspace_config=cublas_workspace_config)
     try:
         _run_logged(command, run_dir / "logs/train.log")
         checkpoint = _checkpoint(run_dir)
@@ -374,6 +391,7 @@ def evaluate(run_dir: Path, data_root: Path | None = None) -> dict:
 
 
 def run_baseline(config: Path, run_dir: Path | None, num_gpus: int, data_root: Path = DATA_ROOT) -> dict:
+    _configure_cublas_workspace()
     check_training_environment(config, num_gpus)
     data_root = data_root.resolve()
     if run_dir is None:
