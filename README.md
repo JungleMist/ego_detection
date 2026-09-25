@@ -207,6 +207,9 @@ Both baseline configs enable deterministic PyTorch algorithms. The runner sets
 `:16:8` setting, and records the actual value in `environment.txt`,
 `parameters.json`, and `manifest.json`. When invoking the supplied
 `resource/mm/tools/train.py` directly, set this variable before starting Python.
+The runner also sets `TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1` for MMEngine checkpoint
+loading because MMEngine 0.10.x checkpoints contain `HistoryBuffer` objects;
+use this only with checkpoints from trusted sources.
 
 ### Output and traceability
 

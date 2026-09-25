@@ -85,6 +85,15 @@ Average Precision  (AP) @[ IoU=0.75      | area=   all | maxDets=100 ] = 0.800
                 with self.assertRaisesRegex(RuntimeError, "stop"):
                     run_baseline(self.root / "config.py", self.root / "run", 1, self.root)
 
+    def test_baseline_enables_trusted_checkpoint_loading(self):
+        with patch.dict(os.environ):
+            os.environ.pop("TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD", None)
+            with patch("ego_detection.experiment.check_training_environment"), \
+                 patch("ego_detection.experiment.prepare", side_effect=RuntimeError("stop")):
+                with self.assertRaisesRegex(RuntimeError, "stop"):
+                    run_baseline(self.root / "config.py", self.root / "run", 1, self.root)
+            self.assertEqual(os.environ["TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD"], "1")
+
     def test_submission_contains_every_test_image(self):
         metadata = self.root / "test.json"
         data = json.loads(metadata.read_text())

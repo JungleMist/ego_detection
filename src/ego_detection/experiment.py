@@ -27,6 +27,7 @@ COURSE_ROOT = PROJECT_ROOT / "resource"
 DATA_ROOT = COURSE_ROOT / "data"
 DEFAULT_CONFIG = PROJECT_ROOT / "configs/baselines/faster_rcnn_r50_fpn_giou_20e.py"
 VALID_CUBLAS_WORKSPACE_CONFIGS = {":4096:8", ":16:8"}
+CHECKPOINT_LOAD_ENV = "TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD"
 
 
 def _configure_cublas_workspace() -> str:
@@ -36,6 +37,17 @@ def _configure_cublas_workspace() -> str:
         raise ValueError("CUBLAS_WORKSPACE_CONFIG must be :4096:8 or :16:8 "
                          "for deterministic CUDA training")
     return value
+
+
+def _configure_checkpoint_loading() -> str:
+    """Allow MMEngine's trusted local checkpoints under PyTorch 2.6+.
+
+    MMEngine 0.10.x calls torch.load without ``weights_only``. Stage 1
+    checkpoints contain MMEngine HistoryBuffer objects, so safe weights-only
+    loading cannot deserialize them. The checkpoint paths are produced by this
+    pipeline or explicitly supplied by the user.
+    """
+    return os.environ.setdefault(CHECKPOINT_LOAD_ENV, "1")
 
 
 def _write_json(path: Path, value: dict) -> None:
@@ -60,7 +72,8 @@ def environment_text() -> str:
     lines = [f"UTC: {datetime.now(timezone.utc).isoformat()}", f"OS: {platform.platform()}",
              f"Python: {sys.version}", f"Executable: {sys.executable}",
              f"Git commit: {_git('rev-parse', 'HEAD')}", f"Git status: {_git('status', '--short')}",
-             f"CUBLAS_WORKSPACE_CONFIG: {os.environ.get('CUBLAS_WORKSPACE_CONFIG', 'unset')}"]
+             f"CUBLAS_WORKSPACE_CONFIG: {os.environ.get('CUBLAS_WORKSPACE_CONFIG', 'unset')}",
+             f"{CHECKPOINT_LOAD_ENV}: {os.environ.get(CHECKPOINT_LOAD_ENV, 'unset')}"]
     for name in ("torch", "torchvision", "mmengine", "mmcv", "mmdet", "pycocotools"):
         lines.append(f"{name}: {_version(name)}")
     try:
@@ -208,6 +221,7 @@ def prepare(config_path: Path, run_dir: Path, num_gpus: int, data_root: Path = D
                   "gpu_count": num_gpus, "seed": seed,
                   "deterministic": bool(cfg.get("randomness", {}).get("deterministic", False)),
                   "cublas_workspace_config": os.environ.get("CUBLAS_WORKSPACE_CONFIG"),
+                  "torch_force_no_weights_only_load": os.environ.get(CHECKPOINT_LOAD_ENV),
                   "max_epochs": cfg.train_cfg.max_epochs,
                   "per_gpu_batch_size": cfg.train_dataloader.batch_size,
                   "global_batch_size": num_gpus * cfg.train_dataloader.batch_size,
@@ -270,6 +284,7 @@ def _checkpoint(run_dir: Path) -> Path:
 def train(run_dir: Path, num_gpus: int) -> Path:
     run_dir = run_dir.resolve()
     cublas_workspace_config = _configure_cublas_workspace()
+    checkpoint_load_mode = _configure_checkpoint_loading()
     _require_cuda(num_gpus)
     _require_mm()
     if num_gpus < 1:
@@ -288,7 +303,8 @@ def train(run_dir: Path, num_gpus: int) -> Path:
                    str(tool), str(config), "--launcher", "pytorch", "--work-dir", str(run_dir)]
     _manifest(run_dir, status="training")
     _manifest(run_dir, train_command=shlex.join(command),
-              cublas_workspace_config=cublas_workspace_config)
+              cublas_workspace_config=cublas_workspace_config,
+              torch_force_no_weights_only_load=checkpoint_load_mode)
     try:
         _run_logged(command, run_dir / "logs/train.log")
         checkpoint = _checkpoint(run_dir)
@@ -309,6 +325,7 @@ def infer(run_dir: Path, split: str, checkpoint: Path | None = None) -> Path:
     if split not in ("val", "test"):
         raise ValueError("split must be val or test")
     run_dir = run_dir.resolve()
+    checkpoint_load_mode = _configure_checkpoint_loading()
     _require_cuda(1)
     Config = _require_mm()
     checkpoint = checkpoint.resolve() if checkpoint else _checkpoint(run_dir)
@@ -323,7 +340,8 @@ def infer(run_dir: Path, split: str, checkpoint: Path | None = None) -> Path:
     command = [sys.executable, str(COURSE_ROOT / "mm/tools/test.py"), str(inference_config),
                str(checkpoint), "--work-dir", str(run_dir / "evaluation")]
     _manifest(run_dir, status=f"inferring_{split}", **{f"infer_{split}_command": shlex.join(command),
-                          f"infer_{split}_checkpoint": str(checkpoint)})
+                          f"infer_{split}_checkpoint": str(checkpoint),
+                          "torch_force_no_weights_only_load": checkpoint_load_mode})
     _run_logged(command, run_dir / f"logs/infer_{split}.log")
     output = Path(f"{prefix}.bbox.json")
     if not output.is_file():
@@ -392,6 +410,7 @@ def evaluate(run_dir: Path, data_root: Path | None = None) -> dict:
 
 def run_baseline(config: Path, run_dir: Path | None, num_gpus: int, data_root: Path = DATA_ROOT) -> dict:
     _configure_cublas_workspace()
+    _configure_checkpoint_loading()
     check_training_environment(config, num_gpus)
     data_root = data_root.resolve()
     if run_dir is None:
