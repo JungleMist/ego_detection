@@ -241,7 +241,10 @@ uv run --project environments/cu128 --locked python -m ego_detection run-baselin
 The CUDA project installs `src/ego_detection` in editable mode, so these commands
 need no `PYTHONPATH` or interpreter path. `scripts/run_baseline.sh` automatically
 uses this environment when it exists, and otherwise falls back to the root uv
-environment. An explicit run directory is still accepted as the third argument.
+environment. If the CUDA environment was created before this editable install was
+added, sync it once with `uv sync --project environments/cu128 --locked` before
+using `uv run`; `--no-sync` skips that required install. An explicit run directory
+is still accepted as the third argument.
 Both baseline configs enable deterministic PyTorch algorithms. The runner sets
 `CUBLAS_WORKSPACE_CONFIG=:4096:8` before CUDA training, or preserves an explicit
 `:16:8` setting, and records the actual value in `environment.txt`,
