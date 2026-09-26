@@ -10,6 +10,7 @@ from pathlib import Path
 
 
 SPLITS = ("train", "val", "test")
+PREPROCESSING_FACTORS = ("max_upscale", "brightness", "contrast", "saturation")
 
 
 def load_coco(path: Path) -> dict:
@@ -74,16 +75,41 @@ def _yaml_names(path: Path) -> list[str]:
     return names
 
 
+def _valid_preprocessing(value: object) -> bool:
+    if not isinstance(value, dict) or not isinstance(value.get("method"), str) or not value["method"]:
+        return False
+    short_side = value.get("min_short_side")
+    if type(short_side) is not int or short_side <= 0:
+        return False
+    for name in PREPROCESSING_FACTORS:
+        factor = value.get(name)
+        if type(factor) not in (int, float) or not math.isfinite(factor) or factor < 0:
+            return False
+    return value["max_upscale"] > 0
+
+
 def validate_dataset(data_root: Path) -> dict:
     data_root = data_root.resolve()
-    report = {"data_root": str(data_root), "splits": {}, "categories": [], "warnings": [], "errors": []}
+    report = {"data_root": str(data_root), "splits": {}, "categories": [],
+              "preprocessing": None, "warnings": [], "errors": []}
     all_files: dict[str, set[str]] = {}
     all_image_ids: dict[str, set[int]] = {}
+    preprocessing_by_split: dict[str, dict | None] = {}
     reference_categories = None
 
     for split in SPLITS:
         data = load_coco(data_root / f"{split}.json")
         errors: list[str] = report["errors"]
+        info = data.get("info", {})
+        if not isinstance(info, dict):
+            errors.append(f"{split}: info must be an object")
+        elif "preprocessing" in info:
+            if not _valid_preprocessing(info["preprocessing"]):
+                errors.append(f"{split}: invalid preprocessing metadata")
+            else:
+                preprocessing_by_split[split] = info["preprocessing"]
+        else:
+            preprocessing_by_split[split] = None
         for key in ("images", "annotations", "categories"):
             if not isinstance(data.get(key), list):
                 raise ValueError(f"{split}.json: {key} must be a list")
@@ -169,6 +195,12 @@ def validate_dataset(data_root: Path) -> dict:
         all_files[split] = file_names
         all_image_ids[split] = image_ids
 
+    if len(preprocessing_by_split) == len(SPLITS):
+        values = list(preprocessing_by_split.values())
+        if any(value != values[0] for value in values[1:]):
+            report["errors"].append("preprocessing metadata differs across splits")
+        else:
+            report["preprocessing"] = values[0]
     if reference_categories is not None:
         yaml_names = _yaml_names(data_root / "dataset.yaml")
         ordered_names = [reference_categories[key] for key in sorted(reference_categories)]

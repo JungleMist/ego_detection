@@ -219,6 +219,7 @@ def prepare(config_path: Path, run_dir: Path, num_gpus: int, data_root: Path = D
     seed = cfg.randomness.seed if "randomness" in cfg else None
     parameters = {"config_source": str(config_path), "data_root": str(data_root),
                   "gpu_count": num_gpus, "seed": seed,
+                  "dataset_preprocessing": report["preprocessing"],
                   "deterministic": bool(cfg.get("randomness", {}).get("deterministic", False)),
                   "cublas_workspace_config": os.environ.get("CUBLAS_WORKSPACE_CONFIG"),
                   "torch_force_no_weights_only_load": os.environ.get(CHECKPOINT_LOAD_ENV),
@@ -237,6 +238,7 @@ def prepare(config_path: Path, run_dir: Path, num_gpus: int, data_root: Path = D
                 "config_source": str(config_path), "config_snapshot": "config.py", "seed": seed,
                 "dataset": {"train": str(train_annotations), "val": str(data_root / "val.json"),
                             "test": str(data_root / "test.json")},
+                "dataset_preprocessing": report["preprocessing"],
                 "source_train": str(data_root / "train.json"), "dropped_train_annotation_ids": dropped,
                 "git_commit": _git("rev-parse", "HEAD"), "dirty_worktree": bool(_git("status", "--short")),
                 "gpu_count": num_gpus, "per_gpu_batch_size": cfg.train_dataloader.batch_size,
@@ -376,11 +378,14 @@ def parse_official_metrics(text: str, categories: list[dict]) -> dict:
 
 def evaluate(run_dir: Path, data_root: Path | None = None) -> dict:
     run_dir = run_dir.resolve()
+    manifest = json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))
     if data_root is None:
-        manifest = json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))
         metadata = Path(manifest["dataset"]["val"])
     else:
         metadata = data_root.resolve() / "val.json"
+    val_data = load_coco(metadata)
+    if val_data.get("info", {}).get("preprocessing") != manifest.get("dataset_preprocessing"):
+        raise ValueError("validation dataset preprocessing differs from the prepared experiment")
     prediction = run_dir / "predictions/val.bbox.json"
     validation = validate_predictions(metadata, prediction)
     if not validation["ok"] or validation["detections"] == 0:
@@ -394,10 +399,11 @@ def evaluate(run_dir: Path, data_root: Path | None = None) -> dict:
                       encoding="utf-8")
     if result.returncode:
         raise subprocess.CalledProcessError(result.returncode, command)
-    categories = load_coco(metadata)["categories"]
+    categories = val_data["categories"]
     metrics = parse_official_metrics(result.stdout, categories)
     if any(metrics[key] is None for key in ("bbox_mAP_50_95", "bbox_AP50", "bbox_AP75")) or len(metrics["per_class"]) != len(categories):
         raise ValueError(f"cannot parse all official metrics; inspect {output}")
+    metrics["dataset_preprocessing"] = manifest.get("dataset_preprocessing")
     _write_json(run_dir / "logs/metrics.json", metrics)
     with (run_dir / "evaluation/per_class_ap.csv").open("w", newline="", encoding="utf-8") as stream:
         writer = csv.writer(stream)
@@ -425,6 +431,7 @@ def run_baseline(config: Path, run_dir: Path | None, num_gpus: int, data_root: P
         export_submission(data_root / "test.json", test_predictions, submission)
         _manifest(run_dir.resolve(), status="completed", submission=str(submission))
         return {"run_dir": str(run_dir.resolve()), "metrics": metrics,
+                "dataset_preprocessing": metrics["dataset_preprocessing"],
                 "submission": str(submission)}
     except Exception:
         _manifest(run_dir.resolve(), status="failed")

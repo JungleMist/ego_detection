@@ -10,6 +10,7 @@ from .data import validate_dataset
 from .device_smoke import run_device_smoke
 from .experiment import (DATA_ROOT, DEFAULT_CONFIG, check_training_environment,
                          environment_text, evaluate, infer, prepare, run_baseline, train)
+from .image_preprocessing import preprocess_images
 from .predictions import validate_predictions
 from .preview import write_preview
 from .runs import new_run_dir, pipeline_name, timestamp, write_record
@@ -50,6 +51,13 @@ def main() -> None:
     preview.add_argument("--out", type=Path)
     preview.add_argument("--count", type=int, default=24)
     preview.add_argument("--seed", type=int, default=3407)
+
+    image_preprocessing = sub.add_parser("preprocess-images", help="create an enhanced COCO dataset")
+    image_preprocessing.add_argument("--data-root", type=Path, default=DATA_ROOT)
+    image_preprocessing.add_argument("--out-root", type=Path, required=True)
+    image_preprocessing.add_argument("--brightness", type=float, default=1.0)
+    image_preprocessing.add_argument("--contrast", type=float, default=1.0)
+    image_preprocessing.add_argument("--saturation", type=float, default=1.0)
 
     smoke = sub.add_parser("device-smoke", help="exercise COCO loading and short training on CPU/MPS/CUDA")
     smoke.add_argument("--data-root", type=Path, default=DATA_ROOT)
@@ -129,6 +137,10 @@ def main() -> None:
         _record_artifact(out, run_dir, pipeline="preview", parameters=parameters,
                          status="completed", started_at=started_at)
         print(f"Wrote {count} samples to {out}")
+    elif args.command == "preprocess-images":
+        result = preprocess_images(args.data_root, args.out_root, brightness=args.brightness,
+                                   contrast=args.contrast, saturation=args.saturation)
+        print(json.dumps(result, indent=2, ensure_ascii=False))
     elif args.command == "device-smoke":
         started_at = timestamp()
         out, run_dir = _artifact_path(args.out, "device_smoke", "device_smoke.json")

@@ -184,6 +184,45 @@ untouched. Boxes extending beyond image bounds are reported as warnings; these
 are present in both train and val and are not silently clipped. Review the
 HTML gallery visually before starting a full training run.
 
+## Offline image preprocessing
+
+The preprocessing command is separate from detector training. It writes a new
+COCO dataset under an output directory that must not exist yet:
+
+```bash
+uv run --no-sync python -m ego_detection preprocess-images \
+  --data-root resource/data --out-root outputs/processed_images \
+  --brightness 1.0 --contrast 1.0 --saturation 1.0
+
+uv run --no-sync python -m ego_detection run-baseline \
+  --config configs/baselines/faster_rcnn_r50_fpn_giou_20e.py \
+  --data-root outputs/processed_images --gpus 4
+```
+
+Only images with a short side below 800 pixels are enlarged, using Lanczos
+interpolation and at most 2× magnification. Brightness, contrast, and saturation
+factors default to `1.0`, which leaves colors unchanged; an unchanged image is
+copied without recompression. The command adjusts COCO image dimensions, bbox
+coordinates, and areas using the dimensions of the saved image. It processes
+train, val, and test with the same settings and records them in
+`preprocessing_record.json` and each COCO file's `info.preprocessing`. The
+dataset checker allows all splits to omit preprocessing metadata, and rejects
+invalid metadata or differences between splits. Input files are never changed.
+The original invalid
+train annotation remains in the derived dataset and is handled by the baseline's
+existing preparation step. `check-data --data-root outputs/processed_images`
+will therefore still report that one known error.
+
+At preparation time, the baseline snapshots the dataset preprocessing settings
+in `data_validation.json`, `parameters.json`, and `manifest.json`. Validation
+adds the same settings to `logs/metrics.json`; the `run-baseline` command also
+includes them in its final JSON result. For an original dataset with no
+preprocessing metadata, these fields are `null`.
+
+The detector's own resize pipeline still controls its input resolution. Compare
+validation metrics with the original dataset before attributing any detection
+gain to preprocessing.
+
 ## Baseline run
 
 The command creates a unique run directory. It performs data checks, snapshots the
