@@ -1,0 +1,30 @@
+# Repository Guidelines
+
+## Project Structure
+
+Application code is in `src/ego_detection/`: `experiment.py` orchestrates training and evaluation; `data.py`, `predictions.py`, and `submission.py` handle validation and output formats. Model overlays are in `configs/baselines/`, helpers in `scripts/`, and tests in `tests/test_stage1.py`. `resource/` contains supplied course data, MMDetection files, and evaluator; treat these as source material. Keep generated artifacts under ignored `outputs/`. `environments/cu128/` is the separately locked Linux CUDA environment.
+
+## Build, Test, and Development
+
+- `uv sync --locked` installs the root development environment.
+- `uv run --no-sync python -m ego_detection check-data` validates the dataset.
+- `uv run --no-sync python -m ego_detection preview --count 24` builds a small image preview.
+- `uv run --no-sync python -m unittest discover -s tests -v` runs the unit suite.
+- `bash scripts/setup_cuda_cu128.sh` provisions the Linux CUDA 12.8 environment; run it only on the compatible Linux training host.
+- `EGO_PYTHON="$PWD/environments/cu128/.venv/bin/python" bash scripts/run_baseline.sh configs/baselines/faster_rcnn_r50_fpn_giou_20e.py 4` runs the end-to-end baseline. Select physical GPUs with `CUDA_VISIBLE_DEVICES` (for example, `CUDA_VISIBLE_DEVICES=2`); the final numeric argument is a GPU count.
+
+## Coding Style
+
+Follow four-space indentation, `snake_case` for modules, functions, and variables, and descriptive `test_...` methods. Keep CLI behavior in `__main__.py` and orchestration in `experiment.py`; place format validation near its owning module. No formatter or linter is configured; match neighboring code and keep functions focused.
+
+## Testing Guidelines
+
+Use the standard-library `unittest` framework. Add or update tests in `tests/test_stage1.py` for dataset validation, prediction conversion, run records, and submission behavior. Run the full command above after code changes. The macOS `device-smoke` command checks a small diagnostic network only; full detector training and inference require Linux CUDA and the model-specific MMCV operations.
+
+## Commits and Pull Requests
+
+Recent commit subjects are concise imperative statements (for example, “Support MMEngine checkpoints with PyTorch 2.7”). Keep each commit focused and describe the user-visible or reproducibility change. Pull requests should explain the motivation, summarize affected pipeline stages, list validation commands and results, and link the related issue or coursework requirement when applicable. Include sample output or screenshots for changes to generated reports or previews; never commit datasets, checkpoints, or run outputs.
+
+## Configuration and Data Safety
+
+Keep model changes in `configs/baselines/` and preserve reproducibility metadata. The runner creates a cleaned derived training annotation inside each run; do not edit source annotations to work around validation findings. Only use `TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1` with trusted checkpoints, as the baseline runner does for its MMEngine checkpoint format.
