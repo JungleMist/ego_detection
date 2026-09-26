@@ -11,7 +11,7 @@ Application code is in `src/ego_detection/`: `experiment.py` orchestrates traini
 - `uv run --no-sync python -m ego_detection preview --count 24` builds a small image preview.
 - `uv run --no-sync python -m unittest discover -s tests -v` runs the unit suite.
 - `bash scripts/setup_cuda_cu128.sh` provisions the Linux CUDA 12.8 environment; run it only on the compatible Linux training host.
-- `EGO_PYTHON="$PWD/environments/cu128/.venv/bin/python" bash scripts/run_baseline.sh configs/baselines/faster_rcnn_r50_fpn_giou_20e.py 4` runs the end-to-end baseline. Select physical GPUs with `CUDA_VISIBLE_DEVICES` (for example, `CUDA_VISIBLE_DEVICES=2`); the final numeric argument is a GPU count.
+- `uv run --project environments/cu128 --locked python -m ego_detection run-baseline --config configs/baselines/faster_rcnn_r50_fpn_giou_20e.py --gpus 4` runs the end-to-end baseline. Select physical GPUs with `CUDA_VISIBLE_DEVICES` (for example, `CUDA_VISIBLE_DEVICES=2`); `--gpus` is the requested GPU count.
 
 ## Coding Style
 

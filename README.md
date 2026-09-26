@@ -59,7 +59,7 @@ ego_detection/
 ├── scripts/
 │   ├── check_data.sh
 │   ├── install_cuda_toolkit_cu128.py # Pinned NVIDIA CUDA components in uv venv
-│   ├── run_baseline.sh             # uv Python or EGO_PYTHON CUDA environment
+│   ├── run_baseline.sh             # selects the configured uv environment
 │   └── setup_cuda_cu128.sh         # Linux CUDA 12.8 uv sync and preflight
 ├── src/ego_detection/
 │   ├── __main__.py                 # Command line interface
@@ -231,16 +231,17 @@ evaluator, exports test predictions, validates both JSON files, and writes a
 manifest and environment record.
 
 ```bash
-EGO_PYTHON="$PWD/environments/cu128/.venv/bin/python" bash scripts/run_baseline.sh \
-  configs/baselines/faster_rcnn_r50_fpn_giou_20e.py 4
+uv run --project environments/cu128 --locked python -m ego_detection run-baseline \
+  --config configs/baselines/faster_rcnn_r50_fpn_giou_20e.py --gpus 4
 
-EGO_PYTHON="$PWD/environments/cu128/.venv/bin/python" bash scripts/run_baseline.sh \
-  configs/baselines/deformable_detr_r50.py 4
+uv run --project environments/cu128 --locked python -m ego_detection run-baseline \
+  --config configs/baselines/deformable_detr_r50.py --gpus 4
 ```
 
-Omit `EGO_PYTHON` when the repository uv environment has a working
-CUDA/MMDetection stack; the script uses `uv run --no-sync` by default.
-An explicit run directory is still accepted as the third argument.
+The CUDA project installs `src/ego_detection` in editable mode, so these commands
+need no `PYTHONPATH` or interpreter path. `scripts/run_baseline.sh` automatically
+uses this environment when it exists, and otherwise falls back to the root uv
+environment. An explicit run directory is still accepted as the third argument.
 Both baseline configs enable deterministic PyTorch algorithms. The runner sets
 `CUBLAS_WORKSPACE_CONFIG=:4096:8` before CUDA training, or preserves an explicit
 `:16:8` setting, and records the actual value in `environment.txt`,

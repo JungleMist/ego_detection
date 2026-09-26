@@ -16,11 +16,18 @@ dependencies = [
     "ninja>=1.11",
 ]
 
+[build-system]
+requires = ["uv_build>=0.12.6,<0.13.0"]
+build-backend = "uv_build"
+
 [tool.uv]
-package = false
 environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
 required-environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
 no-build-isolation-package = ["mmcv"]
+
+[tool.uv.build-backend]
+module-name = "ego_detection"
+module-root = "../../src"
 
 # MMCV 2.1.0's sdist imports build packages while preparing metadata. Supply
 # its published runtime requirements so uv can lock on a non-CUDA host.

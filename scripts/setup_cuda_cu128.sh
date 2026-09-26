@@ -66,9 +66,9 @@ done
 
 uv sync --project environments/cu128 --locked
 python_bin="$venv_path/bin/python"
-PYTHONPATH="$(pwd)/src${PYTHONPATH:+:$PYTHONPATH}" "$python_bin" -c \
+"$python_bin" -c \
   'import torch; assert torch.version.cuda == "12.8", torch.version.cuda; print(torch.__version__, torch.version.cuda)'
-PYTHONPATH="$(pwd)/src${PYTHONPATH:+:$PYTHONPATH}" "$python_bin" -m ego_detection check-training-env \
+"$python_bin" -m ego_detection check-training-env \
   --config configs/baselines/faster_rcnn_r50_fpn_giou_20e.py --gpus 1
-PYTHONPATH="$(pwd)/src${PYTHONPATH:+:$PYTHONPATH}" "$python_bin" -m ego_detection check-training-env \
+"$python_bin" -m ego_detection check-training-env \
   --config configs/baselines/deformable_detr_r50.py --gpus 1

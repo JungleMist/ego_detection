@@ -22,6 +22,8 @@ if [ -n "$run_dir" ]; then args+=(--run-dir "$run_dir"); fi
 if [ -n "${EGO_PYTHON:-}" ]; then
     PYTHONPATH="$(pwd)/src${PYTHONPATH:+:$PYTHONPATH}" \
       "$EGO_PYTHON" -m ego_detection "${args[@]}"
+elif [ -x "environments/cu128/.venv/bin/python" ]; then
+    uv run --project environments/cu128 --locked --no-sync python -m ego_detection "${args[@]}"
 else
     uv run --no-sync python -m ego_detection "${args[@]}"
 fi
