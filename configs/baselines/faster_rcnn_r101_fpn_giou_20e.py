@@ -8,3 +8,16 @@ model = dict(
         init_cfg=dict(type="Pretrained", checkpoint="torchvision://resnet101"),
     )
 )
+
+# Keep the input preprocessing explicit for the R101 experiment. Pixel
+# normalization and batch padding are handled by DetDataPreprocessor in the
+# inherited model config.
+train_pipeline = [
+    dict(type="LoadImageFromFile", backend_args=None),
+    dict(type="LoadAnnotations", with_bbox=True),
+    dict(type="Resize", scale=(1333, 800), keep_ratio=True),
+    dict(type="RandomFlip", prob=0.5),
+    dict(type="PackDetInputs"),
+]
+
+train_dataloader = dict(dataset=dict(pipeline=train_pipeline))
