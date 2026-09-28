@@ -3,7 +3,7 @@ _base_ = ["./faster_rcnn_r101_fpn_giou_20e.py"]
 # A single A800 80 GB profile. Mixed precision allows a larger per-GPU batch;
 # this batch size and LR assume --gpus 1 (global batch size 8).
 train_dataloader = dict(
-    batch_size=8,
+    batch_size=32,
     num_workers=8,
     persistent_workers=True,
     pin_memory=True,

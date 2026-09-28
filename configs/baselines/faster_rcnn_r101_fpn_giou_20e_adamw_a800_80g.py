@@ -3,7 +3,7 @@ _base_ = ["./faster_rcnn_r101_fpn_giou_20e.py"]
 # Starting profile for one A800 80 GB: 16 images per optimizer step.
 # Keep the inherited input resolution and 20-epoch warmup/decay schedule.
 train_dataloader = dict(
-    batch_size=16,
+    batch_size=32,
     num_workers=8,
     persistent_workers=True,
     pin_memory=True,
