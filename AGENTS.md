@@ -2,7 +2,7 @@
 
 ## Project Structure
 
-Application code is in `src/ego_detection/`: `experiment.py` orchestrates training and evaluation; `data.py`, `predictions.py`, and `submission.py` handle validation and output formats. Model overlays are in `configs/baselines/`, helpers in `scripts/`, and tests in `tests/test_stage1.py`. `resource/` contains supplied course data, MMDetection files, and evaluator; treat these as source material. Keep generated artifacts under ignored `outputs/`. The root uv project targets Linux cu130 training (compatible with CUDA 13.3 drivers) and macOS ARM64 development; `environments/cu128/` retains the older independent environment.
+Application code is in `src/ego_detection/`: `experiment.py` orchestrates training and evaluation; `data.py`, `predictions.py`, and `submission.py` handle validation and output formats. Model overlays are in `configs/baselines/`, helpers in `scripts/`, and tests in `tests/test_stage1.py`. `resource/` contains supplied course data, MMDetection files, and evaluator; treat these as source material. Keep generated artifacts under ignored `outputs/`. The root uv project targets Linux cu128 training with PyTorch 2.7.1+cu128 and macOS ARM64 development; `environments/cu128/` retains the older independent environment.
 
 ## Build, Test, and Development
 
@@ -10,7 +10,7 @@ Application code is in `src/ego_detection/`: `experiment.py` orchestrates traini
 - `uv run --no-sync python -m ego_detection check-data` validates the dataset.
 - `uv run --no-sync python -m ego_detection preview --count 24` builds a small image preview.
 - `uv run --no-sync python -m unittest discover -s tests -v` runs the unit suite.
-- `NUM_GPUS=4 bash scripts/setup_cuda_cu130.sh` provisions the root Linux CUDA 13.0 environment; run it only on the compatible Linux training host.
+- `NUM_GPUS=4 bash scripts/setup_cuda_root.sh` provisions the root Linux CUDA 12.8 environment; run it only on the compatible Linux training host.
 - `uv run --locked --no-sync python -m ego_detection run-baseline --config configs/baselines/faster_rcnn_r50_fpn_giou_20e.py --gpus 4` runs the end-to-end baseline. Select physical GPUs with `CUDA_VISIBLE_DEVICES` (for example, `CUDA_VISIBLE_DEVICES=2`); `--gpus` is the requested GPU count.
 
 ## Coding Style

@@ -11,8 +11,10 @@ dependencies = [
     "numpy==1.26.4",
     "pandas>=2.2,<3",
     "pillow>=12.3.0",
-    "torch==2.9.1",
-    "torchvision==0.24.1",
+    "torch==2.7.1+cu128; sys_platform == 'linux'",
+    "torch==2.7.1; sys_platform == 'darwin'",
+    "torchvision==0.22.1+cu128; sys_platform == 'linux'",
+    "torchvision==0.22.1; sys_platform == 'darwin'",
     "mmengine==0.10.7; sys_platform == 'linux'",
     "mmcv==2.1.0; sys_platform == 'linux'",
     "mmdet==3.3.0; sys_platform == 'linux'",
@@ -47,10 +49,10 @@ requires-dist = [
 ]
 
 [tool.uv.sources]
-torch = [{ index = "pytorch-cu130", marker = "sys_platform == 'linux'" }]
-torchvision = [{ index = "pytorch-cu130", marker = "sys_platform == 'linux'" }]
+torch = [{ index = "pytorch-cu128", marker = "sys_platform == 'linux'" }]
+torchvision = [{ index = "pytorch-cu128", marker = "sys_platform == 'linux'" }]
 
 [[tool.uv.index]]
-name = "pytorch-cu130"
-url = "https://download.pytorch.org/whl/cu130"
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
 explicit = true

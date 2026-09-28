@@ -47,10 +47,10 @@ def download(url: str, destination: Path, expected_sha256: str) -> None:
         temporary.unlink(missing_ok=True)
 
 
-def install(venv: Path) -> None:
+def install(venv: Path, cuda_home: Path | None = None) -> None:
     if not (venv / "pyvenv.cfg").is_file():
         raise RuntimeError(f"uv virtual environment missing: {venv}")
-    cuda_home = venv / "cuda"
+    cuda_home = cuda_home if cuda_home is not None else venv / "cuda"
     marker = cuda_home / ".ego-cuda-components.json"
     expected = {name: {"version": version, "sha256": checksum}
                 for name, (version, checksum) in COMPONENTS.items()}
@@ -84,6 +84,7 @@ def install(venv: Path) -> None:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        raise SystemExit("usage: install_cuda_toolkit_cu128.py PATH_TO_UV_VENV")
-    install(Path(sys.argv[1]).resolve())
+    if len(sys.argv) not in (2, 3):
+        raise SystemExit("usage: install_cuda_toolkit_cu128.py PATH_TO_UV_VENV [CUDA_DIRECTORY]")
+    install(Path(sys.argv[1]).resolve(),
+            Path(sys.argv[2]).resolve() if len(sys.argv) == 3 else None)

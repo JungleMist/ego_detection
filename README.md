@@ -58,10 +58,9 @@ ego_detection/
 ├── resource/                        # Supplied data, configs, and evaluator; see below
 ├── scripts/
 │   ├── check_data.sh
-│   ├── install_cuda_toolkit_cu130.py # Pinned CUDA 13.0 components in root venv
-│   ├── install_cuda_toolkit_cu128.py # Legacy CUDA 12.8 component installer
+│   ├── install_cuda_toolkit_cu128.py # Pinned CUDA 12.8 component installer
 │   ├── run_baseline.sh             # Root uv environment / EGO_PYTHON override
-│   ├── setup_cuda_cu130.sh         # Root Linux cu130 setup and GPU preflight
+│   ├── setup_cuda_root.sh         # Root Linux cu128 setup and GPU preflight
 │   └── setup_cuda_cu128.sh         # Legacy CUDA 12.8 setup
 ├── src/ego_detection/
 │   ├── __main__.py                 # Command line interface
@@ -103,27 +102,32 @@ resource/
 ## Environment (uv)
 
 The root `pyproject.toml` and `uv.lock` provide the Linux x86-64 multi-GPU
-training environment for a driver supporting CUDA 13.3. They pin Python 3.10,
-PyTorch 2.9.1, torchvision 0.24.1, NumPy 1.26.4, MMEngine 0.10.7, MMCV 2.1.0,
-and MMDetection 3.3.0. Linux resolves PyTorch and torchvision from the explicit
-[official cu130 index](https://download.pytorch.org/whl/cu130/).
-The PyTorch runtime and local compiler are CUDA **13.0**; a driver advertising
-CUDA 13.3 can run this earlier runtime through
-[NVIDIA driver compatibility](https://docs.nvidia.com/deploy/cuda-compatibility/minor-version-compatibility.html).
+training environment with the supplied validated package combination:
+Python 3.10, PyTorch 2.7.1+cu128, torchvision 0.22.1+cu128, NumPy 1.26.4,
+MMEngine 0.10.7, MMCV 2.1.0, and MMDetection 3.3.0. Linux resolves PyTorch and
+torchvision from the explicit
+[official cu128 index](https://download.pytorch.org/whl/cu128/).
+The PyTorch runtime and local compiler are CUDA **12.8**. A compatible NVIDIA
+driver is still required; the driver API version reported as `12020` by the
+previous server log is CUDA 12.2, and actual operation on that node needs
+verification under NVIDIA's
+[CUDA 12.x compatibility rules](https://docs.nvidia.com/deploy/cuda-compatibility/minor-version-compatibility.html).
 `nvidia-smi` reports the driver's supported CUDA version, while
 `torch.version.cuda` reports the PyTorch runtime version.
 
 On the Linux x86-64 training server, install into the root `.venv`:
 
 ```bash
-NUM_GPUS=4 bash scripts/setup_cuda_cu130.sh
+NUM_GPUS=4 bash scripts/setup_cuda_root.sh
 ```
 
 The script syncs the locked dependencies before building MMCV, installs the
-CUDA 13.0 compiler, CRT/NVVM, runtime headers/libraries, and CCCL into `.venv/cuda`, and
+CUDA 12.8.1 compiler, runtime headers/libraries, and CCCL into `.venv/cuda-cu128`, and
 verifies the archives against NVIDIA's
-[CUDA 13.0.0 manifest](https://developer.download.nvidia.com/compute/cuda/redist/redistrib_13.0.0.json).
-It exports `CUDA_HOME`, includes the NVIDIA wheel headers, builds MMCV with
+[CUDA 12.8.1 manifest](https://developer.download.nvidia.com/compute/cuda/redist/redistrib_12.8.1.json).
+The separate `cuda-cu128` directory allows migration from the previous cu130
+installation without overwriting its toolkit. It exports `CUDA_HOME`, includes
+the NVIDIA wheel headers, rebuilds MMCV from source against the pinned PyTorch with
 `MMCV_WITH_OPS=1`, and runs both baseline environment preflights against
 `NUM_GPUS` visible GPUs (default: 1). The server needs a compatible NVIDIA
 driver and CUDA-supported GCC/G++; `MAX_JOBS` defaults to 2 for compilation.
@@ -135,7 +139,7 @@ Downloads default to a 300-second timeout and five retries, configurable with
 The lock is resolved on macOS for Linux x86-64 as well as macOS ARM64.
 MMCV 2.1.0 / MMDetection 3.3.0 follow the detector's
 [dependency constraints](https://github.com/open-mmlab/mmdetection/blob/v3.3.0/docs/en/notes/faq.md),
-but that does not certify compatibility with PyTorch 2.9 / CUDA 13.0.
+and match the supplied version combination.
 MMCV compilation and actual multi-GPU training must be checked on the Linux
 server; they have not been validated on this macOS workstation.
 Each experiment records `uv pip freeze` in `environment-lock.txt`.
@@ -148,7 +152,7 @@ uv sync --locked
 ```
 
 `environments/cu128/` and `scripts/setup_cuda_cu128.sh` retain the independent
-older CUDA 12.8 environment. Select it explicitly with `uv run --project
+separately locked CUDA 12.8 environment. Select it explicitly with `uv run --project
 environments/cu128 --locked ...` or `EGO_PYTHON`; the baseline helper now uses
 the root project by default.
 
