@@ -6,13 +6,20 @@ readme = "README.md"
 authors = [
     { name = "JungleMist", email = "jsu565@connect.hkust-gz.edu.cn" }
 ]
-requires-python = ">=3.13"
+requires-python = ">=3.10,<3.11"
 dependencies = [
-    "numpy>=2.5.3",
-    "pandas>=3.0.6",
+    "numpy==1.26.4",
+    "pandas>=2.2,<3",
     "pillow>=12.3.0",
-    "torch>=2.14.0",
-    "torchvision>=0.29.0",
+    "torch==2.9.1",
+    "torchvision==0.24.1",
+    "mmengine==0.10.7; sys_platform == 'linux'",
+    "mmcv==2.1.0; sys_platform == 'linux'",
+    "mmdet==3.3.0; sys_platform == 'linux'",
+    "pycocotools>=2.0.8,<3; sys_platform == 'linux'",
+    "setuptools>=69,<81",
+    "wheel>=0.43",
+    "ninja>=1.11; sys_platform == 'linux'",
 ]
 
 [project.scripts]
@@ -21,3 +28,29 @@ ego-detection = "ego_detection.__main__:main"
 [build-system]
 requires = ["uv_build>=0.12.6,<0.13.0"]
 build-backend = "uv_build"
+
+[tool.uv]
+environments = [
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "sys_platform == 'darwin' and platform_machine == 'arm64'",
+]
+required-environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
+no-build-isolation-package = ["mmcv"]
+
+# Resolve MMCV on macOS without importing its CUDA build dependencies.
+[[tool.uv.dependency-metadata]]
+name = "mmcv"
+version = "2.1.0"
+requires-dist = [
+    "addict", "mmengine>=0.3.0", "numpy", "packaging", "Pillow",
+    "pyyaml", "yapf", "opencv-python>=3",
+]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu130", marker = "sys_platform == 'linux'" }]
+torchvision = [{ index = "pytorch-cu130", marker = "sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true

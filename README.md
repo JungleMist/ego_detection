@@ -50,7 +50,7 @@ ego_detection/
 │   ├── AIAA_4220_Project_2_Report_Template.docx
 │   └── overview.html               # Saved Kaggle competition overview
 ├── environments/
-│   └── cu128/                      # Locked Linux Python 3.10 / CUDA 12.8 uv project
+│   └── cu128/                      # Legacy independent CUDA 12.8 uv project
 │       ├── pyproject.toml
 │       └── uv.lock
 ├── requirements/
@@ -58,9 +58,11 @@ ego_detection/
 ├── resource/                        # Supplied data, configs, and evaluator; see below
 ├── scripts/
 │   ├── check_data.sh
-│   ├── install_cuda_toolkit_cu128.py # Pinned NVIDIA CUDA components in uv venv
-│   ├── run_baseline.sh             # selects the configured uv environment
-│   └── setup_cuda_cu128.sh         # Linux CUDA 12.8 uv sync and preflight
+│   ├── install_cuda_toolkit_cu130.py # Pinned CUDA 13.0 components in root venv
+│   ├── install_cuda_toolkit_cu128.py # Legacy CUDA 12.8 component installer
+│   ├── run_baseline.sh             # Root uv environment / EGO_PYTHON override
+│   ├── setup_cuda_cu130.sh         # Root Linux cu130 setup and GPU preflight
+│   └── setup_cuda_cu128.sh         # Legacy CUDA 12.8 setup
 ├── src/ego_detection/
 │   ├── __main__.py                 # Command line interface
 │   ├── data.py                     # COCO checks, category mapping, fingerprints
@@ -100,55 +102,55 @@ resource/
 
 ## Environment (uv)
 
-The root `pyproject.toml` and `uv.lock` describe the macOS MPS development
-environment:
+The root `pyproject.toml` and `uv.lock` provide the Linux x86-64 multi-GPU
+training environment for a driver supporting CUDA 13.3. They pin Python 3.10,
+PyTorch 2.9.1, torchvision 0.24.1, NumPy 1.26.4, MMEngine 0.10.7, MMCV 2.1.0,
+and MMDetection 3.3.0. Linux resolves PyTorch and torchvision from the explicit
+[official cu130 index](https://download.pytorch.org/whl/cu130/).
+The PyTorch runtime and local compiler are CUDA **13.0**; a driver advertising
+CUDA 13.3 can run this earlier runtime through
+[NVIDIA driver compatibility](https://docs.nvidia.com/deploy/cuda-compatibility/minor-version-compatibility.html).
+`nvidia-smi` reports the driver's supported CUDA version, while
+`torch.version.cuda` reports the PyTorch runtime version.
+
+On the Linux x86-64 training server, install into the root `.venv`:
+
+```bash
+NUM_GPUS=4 bash scripts/setup_cuda_cu130.sh
+```
+
+The script syncs the locked dependencies before building MMCV, installs the
+CUDA 13.0 compiler, CRT/NVVM, runtime headers/libraries, and CCCL into `.venv/cuda`, and
+verifies the archives against NVIDIA's
+[CUDA 13.0.0 manifest](https://developer.download.nvidia.com/compute/cuda/redist/redistrib_13.0.0.json).
+It exports `CUDA_HOME`, includes the NVIDIA wheel headers, builds MMCV with
+`MMCV_WITH_OPS=1`, and runs both baseline environment preflights against
+`NUM_GPUS` visible GPUs (default: 1). The server needs a compatible NVIDIA
+driver and CUDA-supported GCC/G++; `MAX_JOBS` defaults to 2 for compilation.
+A plain Linux `uv sync --locked` does not configure the compiler or include
+paths; use the setup script for the first install and subsequent MMCV rebuilds.
+Downloads default to a 300-second timeout and five retries, configurable with
+`UV_HTTP_TIMEOUT` and `UV_HTTP_RETRIES`.
+
+The lock is resolved on macOS for Linux x86-64 as well as macOS ARM64.
+MMCV 2.1.0 / MMDetection 3.3.0 follow the detector's
+[dependency constraints](https://github.com/open-mmlab/mmdetection/blob/v3.3.0/docs/en/notes/faq.md),
+but that does not certify compatibility with PyTorch 2.9 / CUDA 13.0.
+MMCV compilation and actual multi-GPU training must be checked on the Linux
+server; they have not been validated on this macOS workstation.
+Each experiment records `uv pip freeze` in `environment-lock.txt`.
+
+On macOS ARM64, the same root project installs native PyTorch for development
+and excludes the Linux-only MMDetection dependencies:
 
 ```bash
 uv sync --locked
 ```
 
-The Linux CUDA server uses the separate, locked
-`environments/cu128/pyproject.toml` project. It pins Python 3.10, PyTorch
-2.7.1+cu128, torchvision 0.22.1+cu128, NumPy 1.26.4, MMEngine 0.10.7,
-MMCV 2.1.0, and MMDetection 3.3.0. uv obtains the PyTorch packages from its
-[explicit CUDA 12.8 index](https://docs.astral.sh/uv/guides/integration/pytorch/);
-the pinned Linux wheels appear in the official [PyTorch torch](https://download.pytorch.org/whl/cu128/torch/)
-and [torchvision](https://download.pytorch.org/whl/cu128/torchvision/) indexes.
-The two uv locks are independent; do not use the root
-`uv sync` for CUDA training.
-
-On the Linux x86-64 server, run:
-
-```bash
-bash scripts/setup_cuda_cu128.sh
-```
-
-If a large wheel download times out, rerun the same command. The script reuses
-the CUDA installation and uv's download cache. It defaults to a 300-second HTTP
-read timeout and five retries; these can be overridden with `UV_HTTP_TIMEOUT`
-and `UV_HTTP_RETRIES`.
-
-The script creates `environments/cu128/.venv`, installs NVIDIA's pinned CUDA
-12.8.1 compiler, runtime headers/libraries, and CCCL archives into `.venv/cuda`,
-verifies their SHA-256 checksums against NVIDIA's
-[CUDA 12.8.1 manifest](https://developer.download.nvidia.com/compute/cuda/redist/redistrib_12.8.1.json),
-and sets `CUDA_HOME` to this local toolkit.
-It then runs `uv sync --project environments/cu128 --locked` and checks
-PyTorch's CUDA runtime plus both baseline-specific MMCV ops. MMCV 2.1.0 has no
-confirmed official cu128 wheel for this stack; uv builds its CUDA ops from
-source with the local toolkit. Before building MMCV, the script installs the
-locked NVIDIA wheels and adds their cuSPARSE, cuBLAS, and cuSOLVER header
-directories to the C++ and nvcc include paths. The server still needs a
-compatible NVIDIA driver and a C++ host compiler (GCC/G++). NVIDIA's PyPI
-`nvidia-cuda-nvcc-cu12` Linux
-wheel does not contain the `nvcc` executable, so the script uses NVIDIA's
-[CUDA component archives](https://docs.nvidia.com/cuda/archive/12.8.0/cuda-installation-guide-linux/#tarball-and-zip-archive-deliverables).
-The pinned MMCV/MMDetection versions follow the
-[MMDetection 3.3.0 compatibility table](https://github.com/open-mmlab/mmdetection/blob/main/docs/en/notes/faq.md).
-The lock was resolved from macOS for Linux x86-64, but compilation and full
-training have not been tested on the server. The saved Kaggle guide's older
-CUDA 12.1 instructions remain in `docs/overview.html` as source material.
-Each experiment records `uv pip freeze` in `environment-lock.txt`.
+`environments/cu128/` and `scripts/setup_cuda_cu128.sh` retain the independent
+older CUDA 12.8 environment. Select it explicitly with `uv run --project
+environments/cu128 --locked ...` or `EGO_PYTHON`; the baseline helper now uses
+the root project by default.
 
 ### Execution targets
 
@@ -231,20 +233,25 @@ evaluator, exports test predictions, validates both JSON files, and writes a
 manifest and environment record.
 
 ```bash
-uv run --project environments/cu128 --locked python -m ego_detection run-baseline \
+CUDA_VISIBLE_DEVICES=0,1,2,3 uv run --locked --no-sync python -m ego_detection run-baseline \
   --config configs/baselines/faster_rcnn_r50_fpn_giou_20e.py --gpus 4
 
-uv run --project environments/cu128 --locked python -m ego_detection run-baseline \
+CUDA_VISIBLE_DEVICES=0,1,2,3 uv run --locked --no-sync python -m ego_detection run-baseline \
   --config configs/baselines/deformable_detr_r50.py --gpus 4
 ```
 
-The CUDA project installs `src/ego_detection` in editable mode, so these commands
-need no `PYTHONPATH` or interpreter path. `scripts/run_baseline.sh` automatically
-uses this environment when it exists, and otherwise falls back to the root uv
-environment. If the CUDA environment was created before this editable install was
-added, sync it once with `uv sync --project environments/cu128 --locked` before
-using `uv run`; `--no-sync` skips that required install. An explicit run directory
-is still accepted as the third argument.
+The root project installs `src/ego_detection` in editable mode. The runner uses
+`torch.distributed.run --nproc_per_node 4` with the NCCL backend for four GPUs.
+`CUDA_VISIBLE_DEVICES` selects physical GPUs; `--gpus` specifies their count.
+After environment setup, the helper uses the root `.venv` by default:
+
+```bash
+CUDA_VISIBLE_DEVICES=0,1,2,3 bash scripts/run_baseline.sh \
+  configs/baselines/faster_rcnn_r50_fpn_giou_20e.py 4
+```
+
+An explicit run directory is accepted as the third argument. `EGO_PYTHON`
+can override the interpreter.
 Both baseline configs enable deterministic PyTorch algorithms. The runner sets
 `CUBLAS_WORKSPACE_CONFIG=:4096:8` before CUDA training, or preserves an explicit
 `:16:8` setting, and records the actual value in `environment.txt`,
