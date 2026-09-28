@@ -281,7 +281,6 @@ class ImagePreprocessingTests(unittest.TestCase):
         run_dir = self.root / "run"
         with patch("ego_detection.experiment._require_mm", return_value=FakeConfig), \
              patch("ego_detection.experiment.environment_text", return_value="test\n"), \
-             patch("ego_detection.experiment._git", return_value="test"), \
              patch("ego_detection.experiment.subprocess.run") as command:
             command.return_value.stdout = "test packages\n"
             prepare(self.root / "model.py", run_dir, 1, self.output)

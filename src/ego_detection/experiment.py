@@ -54,13 +54,6 @@ def _write_json(path: Path, value: dict) -> None:
     path.write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
-def _git(*args: str) -> str:
-    result = subprocess.run(["git", *args], cwd=PROJECT_ROOT, text=True, capture_output=True, check=False)
-    if result.returncode == 0:
-        return result.stdout.strip()
-    return f"unavailable: {result.stderr.strip().splitlines()[0]}"
-
-
 def _version(package: str) -> str:
     try:
         return importlib.metadata.version(package)
@@ -71,7 +64,6 @@ def _version(package: str) -> str:
 def environment_text() -> str:
     lines = [f"UTC: {datetime.now(timezone.utc).isoformat()}", f"OS: {platform.platform()}",
              f"Python: {sys.version}", f"Executable: {sys.executable}",
-             f"Git commit: {_git('rev-parse', 'HEAD')}", f"Git status: {_git('status', '--short')}",
              f"CUBLAS_WORKSPACE_CONFIG: {os.environ.get('CUBLAS_WORKSPACE_CONFIG', 'unset')}",
              f"{CHECKPOINT_LOAD_ENV}: {os.environ.get(CHECKPOINT_LOAD_ENV, 'unset')}"]
     for name in ("torch", "torchvision", "mmengine", "mmcv", "mmdet", "pycocotools"):
@@ -206,7 +198,6 @@ def prepare(config_path: Path, run_dir: Path, num_gpus: int, data_root: Path = D
         cfg.train_dataloader.dataset.ann_file = str(train_annotations)
     cfg.dump(str(run_dir / "config.py"))
     (run_dir / "environment.txt").write_text(environment_text(), encoding="utf-8")
-    (run_dir / "git.txt").write_text(f"commit: {_git('rev-parse', 'HEAD')}\nstatus:\n{_git('status', '--short')}\n", encoding="utf-8")
     (run_dir / "command.txt").write_text(invocation() + "\n", encoding="utf-8")
     fingerprints = dataset_fingerprint(data_root)
     if dropped:
@@ -240,7 +231,6 @@ def prepare(config_path: Path, run_dir: Path, num_gpus: int, data_root: Path = D
                             "test": str(data_root / "test.json")},
                 "dataset_preprocessing": report["preprocessing"],
                 "source_train": str(data_root / "train.json"), "dropped_train_annotation_ids": dropped,
-                "git_commit": _git("rev-parse", "HEAD"), "dirty_worktree": bool(_git("status", "--short")),
                 "gpu_count": num_gpus, "per_gpu_batch_size": cfg.train_dataloader.batch_size,
                 "global_batch_size": num_gpus * cfg.train_dataloader.batch_size, "status": "prepared"}
     _write_json(run_dir / "manifest.json", manifest)
