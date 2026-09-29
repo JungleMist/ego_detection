@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 from PIL import Image
 
+from ego_detection import experiment
 from ego_detection.__main__ import main
 from ego_detection.data import category_mapping, validate_dataset, write_clean_train
 from ego_detection.experiment import evaluate, parse_official_metrics, prepare, run_baseline, set_head_classes
@@ -99,6 +100,53 @@ Average Precision  (AP) @[ IoU=0.75      | area=   all | maxDets=100 ] = 0.800
                 with self.assertRaisesRegex(RuntimeError, "stop"):
                     run_baseline(self.root / "config.py", self.root / "run", 1, self.root)
             self.assertEqual(os.environ["TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD"], "1")
+
+    def test_baseline_pipeline_smoke(self):
+        """Exercise the full orchestration contract without CUDA training."""
+        run_dir = self.root / "smoke-run"
+        prediction = self.root / "test_predictions.json"
+        submission = run_dir / "submission.csv"
+        events = []
+        metrics = {"bbox_mAP_50_95": 0.5, "dataset_preprocessing": None}
+
+        def prepare(config, path, gpus, data_root):
+            events.append("prepare")
+            path.mkdir()
+            (path / "manifest.json").write_text(json.dumps({"status": "prepared"}))
+            for folder in ("logs", "predictions", "evaluation", "checkpoints"):
+                (path / folder).mkdir()
+            return path
+
+        def mark(path, **updates):
+            events.append(updates["status"])
+            experiment_manifest(path, **updates)
+
+        experiment_manifest = experiment._manifest
+        with patch.dict(os.environ), \
+             patch("ego_detection.experiment.check_training_environment",
+                   side_effect=lambda *_: events.append("preflight")) as preflight, \
+             patch("ego_detection.experiment.prepare", side_effect=prepare), \
+             patch("ego_detection.experiment.train", side_effect=lambda *_: events.append("train")), \
+             patch("ego_detection.experiment.infer", side_effect=lambda _run, split, checkpoint=None: (
+                 events.append(f"infer_{split}") or (prediction if split == "test" else self.root / "val.json"))), \
+             patch("ego_detection.experiment.evaluate", side_effect=lambda *_: (
+                 events.append("evaluate") or metrics)), \
+             patch("ego_detection.experiment.export_submission", side_effect=lambda *_: (
+                 events.append("export_submission") or submission)), \
+             patch("ego_detection.experiment._manifest", side_effect=mark):
+            result = run_baseline(self.root / "config.py", run_dir, 1, self.root)
+
+        preflight.assert_called_once_with(self.root / "config.py", 1)
+        self.assertEqual(events, ["preflight", "prepare", "train", "infer_val", "evaluate",
+                                  "infer_test", "export_submission", "completed"])
+        self.assertEqual(result["run_dir"], str(run_dir.resolve()))
+        self.assertEqual(result["metrics"], metrics)
+        self.assertEqual(result["submission"], str(submission.resolve()))
+        manifest = json.loads((run_dir / "manifest.json").read_text())
+        self.assertEqual(manifest["status"], "completed")
+        self.assertEqual(manifest["submission"], str(submission.resolve()))
+        self.assertEqual(manifest["history"][-1]["status"], "completed")
+        self.assertIn("finished_at", manifest)
 
     def test_baseline_uses_best_checkpoint_for_test_inference(self):
         run_dir = self.root / "run"
