@@ -416,7 +416,7 @@ def run_baseline(config: Path, run_dir: Path | None, num_gpus: int, data_root: P
         train(run_dir, num_gpus)
         infer(run_dir, "val")
         metrics = evaluate(run_dir, data_root)
-        test_predictions = infer(run_dir, "test")
+        test_predictions = infer(run_dir, "test", checkpoint=run_dir / "checkpoints/best.pth")
         submission = run_dir.resolve() / "submission.csv"
         export_submission(data_root / "test.json", test_predictions, submission)
         _manifest(run_dir.resolve(), status="completed", submission=str(submission))

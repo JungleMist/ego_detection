@@ -100,6 +100,22 @@ Average Precision  (AP) @[ IoU=0.75      | area=   all | maxDets=100 ] = 0.800
                     run_baseline(self.root / "config.py", self.root / "run", 1, self.root)
             self.assertEqual(os.environ["TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD"], "1")
 
+    def test_baseline_uses_best_checkpoint_for_test_inference(self):
+        run_dir = self.root / "run"
+        with patch("ego_detection.experiment.check_training_environment"), \
+             patch("ego_detection.experiment.prepare"), \
+             patch("ego_detection.experiment.train"), \
+             patch("ego_detection.experiment.infer") as inference, \
+             patch("ego_detection.experiment.evaluate", return_value={"dataset_preprocessing": None}), \
+             patch("ego_detection.experiment.export_submission"), \
+             patch("ego_detection.experiment._manifest"):
+            run_baseline(self.root / "config.py", run_dir, 1, self.root)
+
+        self.assertEqual(inference.call_count, 2)
+        self.assertEqual(inference.call_args_list[0].args, (run_dir, "val"))
+        self.assertEqual(inference.call_args_list[0].kwargs, {})
+        inference.assert_called_with(run_dir, "test", checkpoint=run_dir / "checkpoints/best.pth")
+
     def test_submission_contains_every_test_image(self):
         metadata = self.root / "test.json"
         data = json.loads(metadata.read_text())
