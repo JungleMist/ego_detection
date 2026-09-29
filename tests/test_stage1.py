@@ -434,7 +434,9 @@ class Yolo26Tests(unittest.TestCase):
         before = {str(p): p.read_bytes() for p in self.data.rglob("*") if p.is_file()}
         self.prepare(4)
         params = json.loads((self.run / "parameters.json").read_text())
-        self.assertEqual((params["per_gpu_batch_size"], params["global_batch_size"]), (16, 64))
+        configured_batch = yaml.safe_load(self.config.read_text())["per_gpu_batch_size"]
+        self.assertEqual((params["per_gpu_batch_size"], params["global_batch_size"]),
+                         (configured_batch, configured_batch * 4))
         mapping = json.loads((self.run / "category_mapping.json").read_text())
         self.assertEqual(mapping["to_dataset"], {"0": 3, "1": 7})
         dataset = yaml.safe_load((self.run / "derived_data/dataset.yaml").read_text())
@@ -523,10 +525,96 @@ class Yolo26Tests(unittest.TestCase):
         with patch.dict(sys.modules, {"ultralytics": SimpleNamespace(YOLO=lambda *a, **k: model)}):
             _train_worker(self.run, params)
         kwargs = model.train.call_args.kwargs
-        self.assertEqual(kwargs["batch"], 64)
+        self.assertEqual(kwargs["batch"], params["per_gpu_batch_size"] * 4)
         self.assertEqual(kwargs["device"], [0, 1, 2, 3])
         self.assertEqual(kwargs["epochs"], 20)
         self.assertEqual(kwargs["name"], "ultralytics")
+
+    def test_yolo_pretrained_cache_reused_across_runs(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from ego_detection.yolo26 import _train_worker
+
+        self.prepare(1)
+        params = json.loads((self.run / "parameters.json").read_text())
+        cache = self.root / "shared_weights"
+        second_run = self.root / "second_run"
+        second_run.mkdir()
+
+        def download(path):
+            Path(path).write_bytes(b"complete checkpoint")
+            return path
+
+        downloader = Mock(side_effect=download)
+        constructor = Mock(return_value=Mock())
+        with patch.dict(os.environ, {"EGO_YOLO_WEIGHTS_DIR": str(cache)}), \
+             patch.dict(sys.modules, {
+                 "ultralytics": SimpleNamespace(YOLO=constructor),
+                 "ultralytics.utils.downloads": SimpleNamespace(attempt_download_asset=downloader)}):
+            _train_worker(self.run, params)
+            _train_worker(second_run, params)
+        self.assertEqual(downloader.call_count, 1)
+        checkpoint = cache / params["model"]
+        self.assertEqual(checkpoint.read_bytes(), b"complete checkpoint")
+        self.assertEqual(constructor.call_args.args[0], str(checkpoint))
+        first = json.loads((self.run / "pretrained_checkpoint.json").read_text())
+        second = json.loads((second_run / "pretrained_checkpoint.json").read_text())
+        self.assertEqual(first, second)
+        self.assertEqual(first["path"], str(checkpoint))
+
+    def test_yolo_pretrained_cache_does_not_publish_failed_download(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from ego_detection.yolo26 import cached_pretrained_checkpoint
+
+        cache = self.root / "shared_weights"
+
+        def fail(path):
+            Path(path).write_bytes(b"partial")
+            raise ConnectionError("download interrupted")
+
+        def succeed(path):
+            Path(path).write_bytes(b"complete checkpoint")
+            return path
+
+        downloader = Mock(side_effect=fail)
+        with patch.dict(os.environ, {"EGO_YOLO_WEIGHTS_DIR": str(cache)}), \
+             patch.dict(sys.modules, {"ultralytics.utils.downloads":
+                                     SimpleNamespace(attempt_download_asset=downloader)}):
+            with self.assertRaisesRegex(ConnectionError, "interrupted"):
+                cached_pretrained_checkpoint("yolo26m.pt")
+            self.assertFalse((cache / "yolo26m.pt").exists())
+            self.assertEqual(list(cache.glob(".yolo26m.pt-*")), [])
+            downloader.side_effect = succeed
+            checkpoint = cached_pretrained_checkpoint("yolo26m.pt")
+            self.assertEqual(checkpoint.read_bytes(), b"complete checkpoint")
+
+    def test_yolo_pretrained_cache_serializes_concurrent_downloads(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from ego_detection.yolo26 import cached_pretrained_checkpoint
+
+        barrier = Barrier(2)
+
+        def download(path):
+            Path(path).write_bytes(b"complete checkpoint")
+            return path
+
+        def resolve():
+            barrier.wait(timeout=5)
+            return cached_pretrained_checkpoint("yolo26x.pt")
+
+        downloader = Mock(side_effect=download)
+        with patch.dict(os.environ, {"EGO_YOLO_WEIGHTS_DIR": str(self.root / "shared_weights")}), \
+             patch.dict(sys.modules, {"ultralytics.utils.downloads":
+                                     SimpleNamespace(attempt_download_asset=downloader)}), \
+             ThreadPoolExecutor(max_workers=2) as executor:
+            futures = [executor.submit(resolve) for _ in range(2)]
+            checkpoints = [future.result(timeout=10) for future in futures]
+        self.assertEqual(checkpoints[0], checkpoints[1])
+        self.assertEqual(downloader.call_count, 1)
 
     def test_yolo_train_and_infer_default_to_best_checkpoint(self):
         from ego_detection.yolo26 import train_yolo, infer_yolo

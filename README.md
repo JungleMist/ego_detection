@@ -177,6 +177,14 @@ The default entry point still selects YOLO26s. For a different batch size,
 edit `per_gpu_batch_size` in a separate experiment config; the global batch
 remains the per-GPU batch times `--gpus`.
 
+Official pretrained weights are downloaded once into
+`outputs/cache/yolo26/8.4.165/` and reused across runs. Set
+`EGO_YOLO_WEIGHTS_DIR=/absolute/shared/weights` to choose another cache
+directory, including a shared directory for multiple checkouts. Downloads
+use a per-model lock and are published only after completion. Each run's
+`pretrained_checkpoint.json` records the reused path and SHA256. Custom
+checkpoint paths in model configs continue to be used directly.
+
 ```bash
 # Check the root environment without requiring MMCV operations.
 CUDA_VISIBLE_DEVICES=0,1,2,3 uv run --locked --no-sync python -m ego_detection \

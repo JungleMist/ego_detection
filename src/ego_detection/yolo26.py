@@ -11,6 +11,7 @@ import re
 import shlex
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from .data import dataset_fingerprint
@@ -24,6 +25,35 @@ from .yolo26_data import prepare_yolo_data
 
 DEFAULT_YOLO_CONFIG = PROJECT_ROOT / "configs/baselines/yolo26s_20e.yaml"
 ULTRALYTICS_VERSION = "8.4.165"
+
+
+def pretrained_cache_dir() -> Path:
+    directory = os.environ.get("EGO_YOLO_WEIGHTS_DIR")
+    return (Path(directory).expanduser() if directory else
+            PROJECT_ROOT / "outputs/cache/yolo26" / ULTRALYTICS_VERSION).resolve()
+
+
+def cached_pretrained_checkpoint(model_name: str) -> Path:
+    """Publish complete downloads atomically and share them across training runs."""
+    import fcntl
+
+    if not re.fullmatch(r"yolo26[nslmx]\.pt", model_name):
+        raise ValueError("expected an official YOLO26 checkpoint name")
+    directory = pretrained_cache_dir()
+    directory.mkdir(parents=True, exist_ok=True)
+    checkpoint = directory / model_name
+    with (directory / f"{model_name}.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if checkpoint.is_file() and checkpoint.stat().st_size > 0:
+            return checkpoint
+        from ultralytics.utils.downloads import attempt_download_asset
+
+        with tempfile.TemporaryDirectory(prefix=f".{model_name}-", dir=directory) as temporary:
+            downloaded = Path(attempt_download_asset(str(Path(temporary) / model_name)))
+            if not downloaded.is_file() or downloaded.stat().st_size == 0:
+                raise RuntimeError(f"pretrained checkpoint download failed: {model_name}")
+            downloaded.replace(checkpoint)
+    return checkpoint
 
 
 def load_config(path: Path) -> dict:
@@ -285,11 +315,7 @@ def _train_worker(run_dir: Path, params: dict) -> None:
 
     model_source = params["model"]
     if re.fullmatch(r"yolo26[nslmx]\.pt", model_source):
-        from ultralytics.utils.downloads import attempt_download_asset
-
-        directory = run_dir / "checkpoints/pretrained"
-        directory.mkdir(parents=True, exist_ok=True)
-        model_source = attempt_download_asset(str(directory / model_source))
+        model_source = cached_pretrained_checkpoint(model_source)
     checkpoint = Path(model_source).resolve()
     _write_json(run_dir / "pretrained_checkpoint.json", {
         "path": str(checkpoint), "sha256": hashlib.sha256(checkpoint.read_bytes()).hexdigest()})
@@ -357,7 +383,7 @@ def worker_main() -> None:
     from ultralytics import settings
 
     settings.update({"datasets_dir": str(run_dir / "derived_data"),
-                     "weights_dir": str(run_dir / "checkpoints/pretrained"),
+                     "weights_dir": str(pretrained_cache_dir()),
                      "runs_dir": str(run_dir), "sync": False,
                      **{name: False for name in ("clearml", "comet", "dvc", "mlflow",
                                                 "raytune", "tensorboard", "wandb")}})
