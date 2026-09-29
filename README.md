@@ -318,6 +318,32 @@ untouched. Boxes extending beyond image bounds are reported as warnings; these
 are present in both train and val and are not silently clipped. Review the
 HTML gallery visually before starting a full training run.
 
+## Shared MMDetection training augmentation
+
+All seven Python detector configs in `configs/baselines/` inherit
+`configs/_base_/yolo26_augmentation.py` through the Faster R-CNN R50 or
+Deformable DETR R50 config. This replaces their training pipeline with
+640 x 640 inputs, cached Mosaic (probability 1.0), centered scale changes
+(0.5–1.5), translation (0.1), HSV gains (0.015/0.7/0.4), and horizontal
+flipping (0.5). MixUp, CutMix, rotation, shear, and vertical flipping stay
+disabled, matching the current YOLO26 defaults.
+
+`CloseMosaicHook` switches to single-image training for the final five epochs
+of the resolved training budget, including the 50-epoch DETR variants and
+resumed runs. It retains geometric, HSV, and flip augmentation and restarts
+persistent DataLoader workers when switching. `YOLO26RandomAffine` handles
+both the Mosaic cache warmup and the final single-image stage;
+`YOLO26HSVRandomAug` matches the locked Ultralytics HSV implementation.
+
+Cached Mosaic samples from a worker-local cache (20 images, with four warmup
+samples), so this is a corresponding augmentation recipe rather than an
+identical Ultralytics pipeline. Validation/test resizing remains (1333, 800),
+and each detector retains its own pixel normalization, optimizer, and
+schedule. Run configs snapshot the inherited pipeline and hook. Source
+data and YOLO26 YAML configs are unchanged. This changes the training recipe
+of existing MMDetection configs; compare with prior runs using their saved
+`config.py`, and assess any accuracy gain with the course validation AP.
+
 ## Offline image preprocessing
 
 The preprocessing command is separate from detector training. It writes a new

@@ -1,4 +1,5 @@
 import json
+import importlib.util
 import os
 import sys
 import tempfile
@@ -17,6 +18,147 @@ from ego_detection.image_preprocessing import preprocess_images
 from ego_detection.predictions import validate_predictions, xyxy_to_xywh
 from ego_detection.runs import new_run_dir, write_record
 from ego_detection.submission import export_submission, validate_submission
+
+
+@unittest.skipUnless(importlib.util.find_spec("mmengine"), "MMEngine is Linux-only in the root environment")
+class MMDetectionAugmentationConfigTests(unittest.TestCase):
+    def test_all_detector_configs_inherit_common_augmentation(self):
+        from mmengine.config import Config
+
+        root = Path(__file__).resolve().parents[1]
+        shared = Config.fromfile(str(root / "configs/_base_/yolo26_augmentation.py"),
+                                 import_custom_modules=False)
+        paths = list((root / "configs/baselines").glob("*.py"))
+        self.assertEqual(len(paths), 7)
+        for path in paths:
+            with self.subTest(config=path.name):
+                cfg = Config.fromfile(str(path), import_custom_modules=False)
+                self.assertEqual(cfg.train_dataloader.dataset.type, "CocoDataset")
+                self.assertEqual(cfg.train_dataloader.dataset.pipeline, shared.yolo26_train_pipeline)
+                self.assertEqual(cfg.custom_hooks, shared.custom_hooks)
+                self.assertEqual(cfg.custom_imports, shared.custom_imports)
+                for split in ("val", "test"):
+                    types = [item.type for item in cfg[f"{split}_dataloader"].dataset.pipeline]
+                    self.assertNotIn("CachedMosaic", types)
+                    self.assertNotIn("YOLO26HSVRandomAug", types)
+                    resize = next(item for item in cfg[f"{split}_dataloader"].dataset.pipeline
+                                  if item.type == "Resize")
+                    self.assertEqual(resize.scale, (1333, 800))
+                self.assertEqual(cfg.model.data_preprocessor.mean, [123.675, 116.28, 103.53])
+                self.assertEqual(cfg.train_cfg.max_epochs, 50 if "detr" in path.stem else 20)
+                with tempfile.TemporaryDirectory() as temporary:
+                    snapshot = Path(temporary) / "config.py"
+                    cfg.dump(str(snapshot))
+                    restored = Config.fromfile(str(snapshot), import_custom_modules=False)
+                    self.assertEqual(restored.train_dataloader.dataset.pipeline,
+                                     cfg.train_dataloader.dataset.pipeline)
+                    self.assertEqual(restored.custom_hooks, cfg.custom_hooks)
+
+
+@unittest.skipUnless(importlib.util.find_spec("mmdet"), "MMDetection is Linux-only in the root environment")
+class MMDetectionAugmentationTests(unittest.TestCase):
+    def test_training_pipeline_handles_cache_warmup_mosaic_and_empty_boxes(self):
+        import copy
+        import numpy as np
+        from mmcv.transforms import Compose
+        from mmengine.config import Config
+        from mmengine.registry import init_default_scope
+        from mmdet.structures.bbox import HorizontalBoxes
+        import ego_detection.mm_augmentation  # Register the project transforms.
+
+        root = Path(__file__).resolve().parents[1]
+        cfg = Config.fromfile(str(root / "configs/_base_/yolo26_augmentation.py"))
+        init_default_scope("mmdet")
+        original = {"img": np.full((80, 100, 3), 128, dtype=np.uint8),
+                    "img_shape": (80, 100), "ori_shape": (80, 100),
+                    "img_id": 1, "img_path": "synthetic.png",
+                    "gt_bboxes": HorizontalBoxes([[10, 10, 90, 70]]),
+                    "gt_bboxes_labels": np.array([1]), "gt_ignore_flags": np.array([False])}
+        for specification in (cfg.yolo26_train_pipeline, cfg.yolo26_final_train_pipeline):
+            pipeline = Compose(specification[2:])  # Synthetic image/annotations are already loaded.
+            for index in range(6):
+                output = pipeline(copy.deepcopy(original))
+                self.assertIsNotNone(output)
+                self.assertEqual(tuple(output["inputs"].shape), (3, 640, 640))
+                instances = output["data_samples"].gt_instances
+                boxes = instances.bboxes.numpy()
+                self.assertTrue(np.isfinite(boxes).all())
+                self.assertTrue(((boxes >= 0) & (boxes <= 640)).all())
+                self.assertEqual(len(boxes), len(instances.labels))
+            empty = copy.deepcopy(original)
+            empty["gt_bboxes"] = HorizontalBoxes([[10, 10, 10, 10]])
+            # The final stage must retain a sample even if all boxes are filtered.
+            if specification == cfg.yolo26_final_train_pipeline:
+                output = pipeline(empty)
+                self.assertIsNotNone(output)
+                self.assertEqual(len(output["data_samples"].gt_instances), 0)
+
+    def test_hsv_matches_locked_ultralytics_and_preserves_boxes(self):
+        import numpy as np
+        from ultralytics.data.augment import RandomHSV
+        from ego_detection.mm_augmentation import YOLO26HSVRandomAug
+
+        image = np.random.default_rng(3407).integers(0, 256, (32, 32, 3), dtype=np.uint8)
+        image[0, 0] = 255
+        boxes = object()
+        expected, actual = {"img": image.copy()}, {"img": image.copy(), "gt_bboxes": boxes}
+        state = np.random.get_state()
+        try:
+            np.random.seed(3407)
+            RandomHSV(hgain=0.015, sgain=0.7, vgain=0.4)(expected)
+            np.random.seed(3407)
+            YOLO26HSVRandomAug()(actual)
+        finally:
+            np.random.set_state(state)
+        np.testing.assert_array_equal(actual["img"], expected["img"])
+        self.assertIs(actual["gt_bboxes"], boxes)
+        self.assertEqual(len(set(actual["img"][0, 0])), 1)
+
+    def test_affine_centers_single_and_mosaic_images_and_boxes(self):
+        import numpy as np
+        from mmdet.structures.bbox import HorizontalBoxes
+        from ego_detection.mm_augmentation import YOLO26RandomAffine
+
+        affine = YOLO26RandomAffine(output_size=(64, 64), max_rotate_degree=0,
+                                    max_translate_ratio=0, scaling_ratio_range=(1, 1),
+                                    max_shear_degree=0)
+        for size in (64, 128):
+            with self.subTest(size=size):
+                center = size // 2
+                results = {"img": np.zeros((size, size, 3), dtype=np.uint8),
+                           "gt_bboxes": HorizontalBoxes([[center - 5, center - 5, center + 5, center + 5]]),
+                           "gt_bboxes_labels": np.array([1]), "gt_ignore_flags": np.array([False])}
+                output = affine(results)
+                self.assertEqual(output["img"].shape[:2], (64, 64))
+                np.testing.assert_allclose(output["gt_bboxes"].numpy(), [[27, 27, 37, 37]])
+                self.assertEqual(output["gt_bboxes_labels"].tolist(), [1])
+
+    def test_close_mosaic_handles_long_runs_resume_and_workers(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from ego_detection.mm_augmentation import CloseMosaicHook
+
+        for epochs, resumed in ((20, False), (50, False), (50, True)):
+            with self.subTest(epochs=epochs, resumed=resumed):
+                original = object()
+                loader = SimpleNamespace(dataset=SimpleNamespace(pipeline=original),
+                                         persistent_workers=True, _iterator=object(),
+                                         _DataLoader__initialized=True)
+                runner = SimpleNamespace(max_epochs=epochs, epoch=epochs - 6,
+                                         train_dataloader=loader, logger=Mock())
+                hook = CloseMosaicHook(5, [])
+                hook.before_train_epoch(runner)
+                self.assertIs(loader.dataset.pipeline, original)
+                runner.epoch = epochs - 3 if resumed else epochs - 5
+                hook.before_train_epoch(runner)
+                self.assertIsNot(loader.dataset.pipeline, original)
+                self.assertFalse(loader._DataLoader__initialized)
+                self.assertIsNone(loader._iterator)
+                pipeline = loader.dataset.pipeline
+                runner.epoch += 1
+                hook.before_train_epoch(runner)
+                self.assertTrue(loader._DataLoader__initialized)
+                self.assertIs(loader.dataset.pipeline, pipeline)
 
 
 class Stage1Tests(unittest.TestCase):
