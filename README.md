@@ -272,6 +272,18 @@ uv run --no-sync python -m ego_detection preview --count 24
 uv run --no-sync python -m unittest discover -s tests -v
 ```
 
+To smoke-check the baseline orchestration contract without launching CUDA
+training, run the focused pipeline test:
+
+```bash
+uv run --no-sync python -m unittest tests.test_stage1.Stage1Tests.test_baseline_pipeline_smoke -v
+```
+
+It exercises preflight, preparation, train, validation inference, evaluation,
+test inference, submission export, and completion recording in order, with the
+expensive stages stubbed. Use `device-smoke` separately to check an actual
+short forward/backward/optimizer pass on a supported device.
+
 The source data has one train annotation (`id=482256`) with zero bbox width.
 `check-data` reports it as an error. The run preparation step creates a derived
 `train.json` without that single annotation inside the run directory, records
