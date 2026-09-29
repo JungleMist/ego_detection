@@ -159,6 +159,24 @@ augmentation and scheduling, with three warmup epochs and mosaic disabled
 for the final five epochs. Equal epoch counts do not imply equal training
 compute or identical preprocessing between detectors.
 
+YOLO26m, YOLO26l, and YOLO26x have parallel configs with the same training
+and inference settings; only the pretrained model changes. Each config
+creates its own timestamped pipeline output directory:
+
+```bash
+# Select one model per run; --gpus controls the GPU count.
+CUDA_VISIBLE_DEVICES=0,1,2,3 bash scripts/run_yolo26.sh \
+  --config configs/baselines/yolo26m_20e.yaml --gpus 4
+CUDA_VISIBLE_DEVICES=0,1,2,3 bash scripts/run_yolo26.sh \
+  --config configs/baselines/yolo26l_20e.yaml --gpus 4
+CUDA_VISIBLE_DEVICES=0,1,2,3 bash scripts/run_yolo26.sh \
+  --config configs/baselines/yolo26x_20e.yaml --gpus 4
+```
+
+The default entry point still selects YOLO26s. For a different batch size,
+edit `per_gpu_batch_size` in a separate experiment config; the global batch
+remains the per-GPU batch times `--gpus`.
+
 ```bash
 # Check the root environment without requiring MMCV operations.
 CUDA_VISIBLE_DEVICES=0,1,2,3 uv run --locked --no-sync python -m ego_detection \
