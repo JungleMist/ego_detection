@@ -143,6 +143,15 @@ def preprocess_images(source_root: Path, output_root: Path, *, brightness: float
         yaml_text = (source_root / "dataset.yaml").read_text(encoding="utf-8")
         yaml_text = re.sub(r"(?m)^path:.*$", "path: .", yaml_text)
         (stage / "dataset.yaml").write_text(yaml_text, encoding="utf-8")
+        # Normalized xywh labels are invariant under this axis-wise resize.
+        # Copy only text labels, leaving Ultralytics caches at their source.
+        copied_labels = 0
+        if (source_root / "labels").is_dir():
+            for label in (source_root / "labels").rglob("*.txt"):
+                destination = stage / "labels" / label.relative_to(source_root / "labels")
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(label, destination)
+                copied_labels += 1
         output_report = validate_dataset(stage)
         if output_report["errors"] != source_report["errors"]:
             raise ValueError(f"processed dataset validation failed: {output_report['errors'][:5]}")
@@ -150,6 +159,7 @@ def preprocess_images(source_root: Path, output_root: Path, *, brightness: float
                   "completed_at": timestamp(), **preprocessing,
                   "source_metadata_fingerprint": dataset_fingerprint(source_root),
                   "output_metadata_fingerprint": dataset_fingerprint(stage),
+                  "copied_yolo_label_files": copied_labels,
                   "splits": split_stats, "validation_errors": output_report["errors"]}
         (stage / "preprocessing_record.json").write_text(
             json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

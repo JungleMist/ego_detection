@@ -329,5 +329,277 @@ class ImagePreprocessingTests(unittest.TestCase):
             evaluate(run_dir, self.output)
 
 
+class Yolo26Tests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name).resolve()
+        self.data = self.root / "data"
+        self.run = self.root / "run"
+        self.config = Path(__file__).resolve().parents[1] / "configs/baselines/yolo26s_20e.yaml"
+        self.ids = {split: 2**53 + i for i, split in enumerate(("train", "val", "test"), 1)}
+        self.data.mkdir()
+        for split, image_id in self.ids.items():
+            images = self.data / "images" / split
+            images.mkdir(parents=True)
+            Image.new("RGB", (100, 80), "white").save(images / f"{image_id}.png")
+            coco = {"images": [{"id": image_id, "file_name": f"{split}/{image_id}.png",
+                                 "width": 100, "height": 80}],
+                    "categories": [{"id": 7, "name": "box"}, {"id": 3, "name": "pillow"}],
+                    "annotations": [] if split == "test" else [
+                        {"id": image_id, "image_id": image_id, "category_id": 7,
+                         "bbox": [10, 20, 30, 40]}]}
+            (self.data / f"{split}.json").write_text(json.dumps(coco))
+            if split != "test":
+                folder = self.data / "labels" / split
+                folder.mkdir(parents=True)
+                (folder / f"{image_id}.txt").write_text("1 0.25 0.5 0.3 0.5\n")
+        (self.data / "dataset.yaml").write_text("path: ../data\nnames:\n  - pillow\n  - box\nnc: 2\n")
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def prepare(self, gpus=1, data=None):
+        from ego_detection.yolo26 import prepare_yolo
+
+        return prepare_yolo(self.config, self.run, gpus, data or self.data)
+
+    def test_yolo_labels_clip_drop_and_reject_mismatch(self):
+        from ego_detection.yolo26_data import clean_labels
+
+        rows = [[1, 0.05, 0.5, 0.2, 0.5], [0, 0.5, 0.5, 0, 0.5], [1, 1.3, 0.5, 0.02, 0.1]]
+        text = "\n".join(" ".join(map(str, row)) for row in rows)
+        cleaned, stats = clean_labels(text, rows, 2)
+        self.assertEqual(stats["retained_boxes"], 1)
+        self.assertEqual(stats["dropped_boxes"], 2)
+        self.assertEqual(stats["clipped_boxes"], 2)
+        self.assertEqual(list(map(float, cleaned.split())), [1, 0.075, 0.5, 0.15, 0.5])
+        self.assertEqual(clean_labels("", [], 2)[0], "")
+        with self.assertRaisesRegex(ValueError, "differ"):
+            clean_labels("1 0.2 0.5 0.3 0.5", [[1, 0.25, 0.5, 0.3, 0.5]], 2)
+        for bad in ("1 nan 0.5 0.3 0.5", "2 0.25 0.5 0.3 0.5", "0.5 0.25 0.5 0.3 0.5"):
+            with self.assertRaises(ValueError):
+                clean_labels(bad, [], 2)
+
+    def test_yolo_prepare_keeps_source_and_records_mapping_and_batches(self):
+        import yaml
+
+        before = {str(p): p.read_bytes() for p in self.data.rglob("*") if p.is_file()}
+        self.prepare(4)
+        params = json.loads((self.run / "parameters.json").read_text())
+        self.assertEqual((params["per_gpu_batch_size"], params["global_batch_size"]), (16, 64))
+        mapping = json.loads((self.run / "category_mapping.json").read_text())
+        self.assertEqual(mapping["to_dataset"], {"0": 3, "1": 7})
+        dataset = yaml.safe_load((self.run / "derived_data/dataset.yaml").read_text())
+        self.assertEqual(dataset["path"], str(self.run / "derived_data"))
+        self.assertEqual(dataset["names"], ["pillow", "box"])
+        links = list((self.run / "derived_data/images").rglob("*.png"))
+        self.assertEqual(len(links), 3)
+        self.assertTrue(all(p.is_symlink() for p in links))
+        self.assertEqual(before, {str(p): p.read_bytes() for p in self.data.rglob("*") if p.is_file()})
+        with self.assertRaises(FileExistsError):
+            self.prepare()
+
+    def test_yolo_prepare_cleans_invalid_train_annotation_only_in_run(self):
+        path = self.data / "train.json"
+        data = json.loads(path.read_text())
+        data["annotations"].append({"id": 482256, "image_id": self.ids["train"],
+                                    "category_id": 3, "bbox": [-10, 0, 0, 80]})
+        path.write_text(json.dumps(data))
+        label = self.data / f"labels/train/{self.ids['train']}.txt"
+        label.write_text(label.read_text() + "0 -0.1 0.5 0 1\n")
+        before = path.read_bytes(), label.read_bytes()
+        self.prepare()
+        self.assertEqual((path.read_bytes(), label.read_bytes()), before)
+        cleaned = json.loads((self.run / "derived_data/train.json").read_text())
+        self.assertEqual(len(cleaned["annotations"]), 1)
+        manifest = json.loads((self.run / "manifest.json").read_text())
+        self.assertEqual(manifest["dropped_train_annotation_ids"], [482256])
+
+    def test_yolo_prepare_records_missing_labels_failure(self):
+        (self.data / f"labels/val/{self.ids['val']}.txt").unlink()
+        with self.assertRaisesRegex(FileNotFoundError, "missing YOLO labels"):
+            self.prepare()
+        manifest = json.loads((self.run / "manifest.json").read_text())
+        self.assertEqual((manifest["status"], manifest["failed_stage"]), ("failed", "prepare"))
+
+    def test_yolo_preprocessed_labels_and_metadata(self):
+        processed = self.root / "processed"
+        result = preprocess_images(self.data, processed, brightness=1.1)
+        self.assertEqual(result["copied_yolo_label_files"], 2)
+        for split in ("train", "val"):
+            relative = f"labels/{split}/{self.ids[split]}.txt"
+            self.assertEqual((processed / relative).read_bytes(), (self.data / relative).read_bytes())
+        self.prepare(data=processed)
+        params = json.loads((self.run / "parameters.json").read_text())
+        self.assertEqual(params["dataset_preprocessing"]["brightness"], 1.1)
+
+    def test_yolo_legacy_preprocessing_can_reuse_checked_original_labels(self):
+        import shutil
+        from ego_detection.yolo26_data import label_root
+
+        processed = self.root / "processed"
+        preprocess_images(self.data, processed)
+        shutil.rmtree(processed / "labels")
+        self.assertEqual(label_root(processed), self.data / "labels")
+        self.prepare(data=processed)
+
+    def test_yolo_predictions_preserve_large_ids_and_category_ids(self):
+        from types import SimpleNamespace
+        from ego_detection.yolo26 import result_predictions
+
+        def tensor(values):
+            return SimpleNamespace(cpu=lambda: SimpleNamespace(tolist=lambda: values))
+
+        result = SimpleNamespace(boxes=SimpleNamespace(
+            xyxy=tensor([[10., 20., 40., 60.], [1., 2., 1., 3.], [10., 20., 40., 60.]]),
+            cls=tensor([1., 0., 1.]), conf=tensor([0.9, 0.8, 0.9])))
+        items = result_predictions(result, self.ids["val"], {0: 3, 1: 7})
+        self.assertEqual(items, [{"image_id": self.ids["val"], "category_id": 7,
+                                 "bbox": [10., 20., 30., 40.], "score": 0.9}])
+        self.assertIs(type(items[0]["image_id"]), int)
+        result.boxes.cls = tensor([2., 0., 1.])
+        with self.assertRaisesRegex(ValueError, "unknown predicted class"):
+            result_predictions(result, self.ids["val"], {0: 3, 1: 7})
+
+    def test_yolo_worker_multi_gpu_uses_global_batch(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from ego_detection.yolo26 import _train_worker
+
+        self.prepare(4)
+        params = json.loads((self.run / "parameters.json").read_text())
+        checkpoint = self.root / "trusted.pt"
+        checkpoint.write_bytes(b"checkpoint")
+        params["model"] = str(checkpoint)
+        model = Mock()
+        with patch.dict(sys.modules, {"ultralytics": SimpleNamespace(YOLO=lambda *a, **k: model)}):
+            _train_worker(self.run, params)
+        kwargs = model.train.call_args.kwargs
+        self.assertEqual(kwargs["batch"], 64)
+        self.assertEqual(kwargs["device"], [0, 1, 2, 3])
+        self.assertEqual(kwargs["epochs"], 20)
+        self.assertEqual(kwargs["name"], "ultralytics")
+
+    def test_yolo_train_and_infer_default_to_best_checkpoint(self):
+        from ego_detection.yolo26 import train_yolo, infer_yolo
+
+        self.prepare()
+
+        def train_command(command, log_path, cwd):
+            folder = self.run / "ultralytics/weights"
+            folder.mkdir(parents=True)
+            for name in ("best", "last"):
+                (folder / f"{name}.pt").write_bytes(name.encode())
+            log_path.write_text("optimizer: AdamW(lr=0.001)\n")
+
+        with patch("ego_detection.yolo26.check_yolo_environment"), \
+             patch("ego_detection.yolo26._run_logged", side_effect=train_command):
+            best = train_yolo(self.run, 1)
+        self.assertEqual(best.name, "best.pt")
+        self.assertEqual(best.read_bytes(), b"best")
+        with self.assertRaisesRegex(FileExistsError, "training outputs already exist"):
+            train_yolo(self.run, 1)
+        with self.assertRaisesRegex(ValueError, "GPU count"):
+            train_yolo(self.run, 2)
+
+        def infer_command(command, log_path, cwd):
+            self.assertEqual(command[-1], str(best))
+            (self.run / "predictions/val.bbox.json").write_text("[]")
+
+        with patch("ego_detection.yolo26.check_yolo_environment"), \
+             patch("ego_detection.yolo26._run_logged", side_effect=infer_command):
+            infer_yolo(self.run, "val")
+        manifest = json.loads((self.run / "manifest.json").read_text())
+        self.assertEqual(manifest["status"], "val_predicted")
+
+    def test_yolo_pipeline_exports_real_submission_and_records_failure(self):
+        from ego_detection.yolo26 import run_yolo
+
+        events = []
+
+        def infer(run, split):
+            events.append(f"infer_{split}")
+            path = run / f"predictions/{split}.bbox.json"
+            path.write_text(json.dumps([{"image_id": self.ids[split], "category_id": 7,
+                                         "bbox": [10, 20, 30, 40], "score": 0.9}]))
+            return path
+
+        metrics = {"bbox_mAP_50_95": 0.5, "dataset_preprocessing": None}
+        with patch("ego_detection.yolo26.check_yolo_environment"), \
+             patch("ego_detection.yolo26.train_yolo", side_effect=lambda *_: events.append("train")), \
+             patch("ego_detection.yolo26.infer_yolo", side_effect=infer), \
+             patch("ego_detection.yolo26.evaluate", side_effect=lambda *_: events.append("evaluate") or metrics):
+            result = run_yolo(self.config, self.run, 1, self.data)
+        self.assertEqual(events, ["train", "infer_val", "evaluate", "infer_test"])
+        self.assertTrue(validate_submission(self.data / "test.json", Path(result["submission"]))["ok"])
+        self.assertEqual(json.loads((self.run / "manifest.json").read_text())["status"], "completed")
+        failed_run = self.root / "failed-run"
+        with patch("ego_detection.yolo26.check_yolo_environment"), \
+             patch("ego_detection.yolo26.train_yolo", side_effect=RuntimeError("training failed")):
+            with self.assertRaisesRegex(RuntimeError, "training failed"):
+                run_yolo(self.config, failed_run, 1, self.data)
+        state = json.loads((failed_run / "manifest.json").read_text())
+        self.assertEqual((state["status"], state["failed_stage"]), ("failed", "train"))
+
+    def test_yolo_cli_passes_config_and_data_root(self):
+        with patch.object(sys, "argv", ["ego-detection", "run-yolo26", "--data-root", str(self.data),
+                                      "--gpus", "4"]), \
+             patch("ego_detection.yolo26.run_yolo", return_value={}) as run, patch("builtins.print"):
+            main()
+        self.assertEqual(run.call_args.args, (self.config, None, 4, self.data))
+
+    def test_yolo_predict_worker_checks_image_coverage(self):
+        from types import SimpleNamespace
+        from ego_detection.yolo26 import _predict_worker
+
+        self.prepare()
+        params = json.loads((self.run / "parameters.json").read_text())
+
+        class EmptyBoxes:
+            def __len__(self):
+                return 0
+
+            def cpu(self):
+                return self
+
+            def tolist(self):
+                return []
+
+        boxes = EmptyBoxes()
+        boxes.xyxy = boxes.cls = boxes.conf = boxes
+
+        class Predictor:
+            names = {0: "pillow", 1: "box"}
+
+            def predict(self, **kwargs):
+                return iter([SimpleNamespace(path=p, boxes=boxes) for p in kwargs["source"]])
+
+        model = Predictor()
+        with patch.dict(sys.modules, {"ultralytics": SimpleNamespace(YOLO=lambda *a, **k: model)}):
+            _predict_worker(self.run, params, "test", self.root / "best.pt")
+        summary = json.loads((self.run / "evaluation/test_inference_summary.json").read_text())
+        self.assertEqual((summary["images"], summary["detections"]), (1, 0))
+        self.assertEqual((self.run / "predictions/test.bbox.json").read_text().strip(), "[]")
+        with patch.object(model, "predict", return_value=iter([])), \
+             patch.dict(sys.modules, {"ultralytics": SimpleNamespace(YOLO=lambda *a, **k: model)}):
+            with self.assertRaisesRegex(ValueError, "every split image"):
+                _predict_worker(self.run, params, "test", self.root / "best.pt")
+        model.names = {0: "box", 1: "pillow"}
+        with patch.dict(sys.modules, {"ultralytics": SimpleNamespace(YOLO=lambda *a, **k: model)}):
+            with self.assertRaisesRegex(ValueError, "checkpoint class names/order"):
+                _predict_worker(self.run, params, "test", self.root / "best.pt")
+
+    def test_yolo_rejects_corrupt_jpeg_without_repairing_source(self):
+        from ego_detection.yolo26_data import verify_source_image
+
+        path = self.root / "truncated.jpg"
+        Image.new("RGB", (100, 80)).save(path)
+        path.write_bytes(path.read_bytes()[:-2])
+        before = path.read_bytes()
+        with self.assertRaisesRegex(ValueError, "refusing source image repair"):
+            verify_source_image(path, 100, 80)
+        self.assertEqual(path.read_bytes(), before)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,373 @@
+"""Independent Ultralytics YOLO26 orchestration with course-format artifacts."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import os
+import re
+import shlex
+import subprocess
+import sys
+from pathlib import Path
+
+from .data import dataset_fingerprint
+from .experiment import (DATA_ROOT, PROJECT_ROOT, _configure_cublas_workspace,
+                         _manifest, _run_logged, _version, _write_json, environment_text, evaluate)
+from .predictions import validate_predictions, xyxy_to_xywh
+from .runs import invocation, new_run_dir, pipeline_name, timestamp
+from .submission import export_submission, validate_submission
+from .yolo26_data import prepare_yolo_data
+
+
+DEFAULT_YOLO_CONFIG = PROJECT_ROOT / "configs/baselines/yolo26s_20e.yaml"
+ULTRALYTICS_VERSION = "8.4.165"
+
+
+def load_config(path: Path) -> dict:
+    import yaml
+
+    config = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(config, dict) or set(config) != {"model", "per_gpu_batch_size", "train", "predict"}:
+        raise ValueError("YOLO config requires model, per_gpu_batch_size, train, and predict")
+    model = config["model"]
+    if not isinstance(model, str) or not model:
+        raise ValueError("model must be a YOLO26 .pt checkpoint")
+    if not re.fullmatch(r"yolo26[nslmx]\.pt", model):
+        checkpoint = Path(model)
+        checkpoint = checkpoint if checkpoint.is_absolute() else path.resolve().parent / checkpoint
+        if checkpoint.suffix != ".pt" or not checkpoint.is_file():
+            raise ValueError("model must be an official YOLO26 checkpoint name or an existing .pt file")
+        config["model"] = str(checkpoint.resolve())
+    if type(config["per_gpu_batch_size"]) is not int or config["per_gpu_batch_size"] < 1:
+        raise ValueError("per_gpu_batch_size must be a positive integer")
+    for section in ("train", "predict"):
+        values = config[section]
+        if not isinstance(values, dict):
+            raise ValueError(f"{section} must be a mapping")
+        reserved = {"model", "data", "device", "project", "name", "exist_ok", "mode", "task",
+                    "source", "save_dir", "resume", "fraction", "classes", "single_cls"}
+        if section == "train":
+            reserved.add("batch")
+        else:
+            reserved.update({"stream", "save", "save_txt", "save_conf", "save_crop", "show"})
+        if set(values) & reserved:
+            raise ValueError(f"{section} contains runner-owned arguments: {sorted(set(values) & reserved)}")
+    epochs = config["train"].get("epochs")
+    if type(epochs) is not int or epochs < 1:
+        raise ValueError("train.epochs must be a positive integer")
+    if config["train"].get("val", True) is not True or config["train"].get("save", True) is not True:
+        raise ValueError("validation and checkpoint saving are required for best.pt selection")
+    batch = config["predict"].get("batch", 16)
+    if type(batch) is not int or batch < 1:
+        raise ValueError("predict.batch must be a positive integer")
+    return config
+
+
+def check_yolo_environment(num_gpus: int) -> dict:
+    if type(num_gpus) is not int or num_gpus < 1:
+        raise ValueError("num_gpus must be positive")
+    if _version("ultralytics") != ULTRALYTICS_VERSION:
+        raise RuntimeError(f"YOLO26 requires ultralytics=={ULTRALYTICS_VERSION}; run root uv sync --locked")
+    import torch
+    import torchvision
+
+    available = torch.cuda.device_count() if torch.cuda.is_available() else 0
+    if available < num_gpus:
+        raise RuntimeError(f"YOLO26 training/inference requires {num_gpus} CUDA GPU(s); found {available}")
+    return {"ultralytics": _version("ultralytics"), "torch": torch.__version__,
+            "torchvision": torchvision.__version__, "torch_cuda": torch.version.cuda,
+            "cuda_gpus_requested": num_gpus, "cuda_gpus_available": available,
+            "cuda_device_names": [torch.cuda.get_device_name(i) for i in range(num_gpus)],
+            "cuda_visible_devices": os.environ.get("CUDA_VISIBLE_DEVICES")}
+
+
+def prepare_yolo(config_path: Path, run_dir: Path, num_gpus: int, data_root: Path = DATA_ROOT) -> Path:
+    config_path, run_dir, data_root = config_path.resolve(), run_dir.resolve(), data_root.resolve()
+    config = load_config(config_path)
+    if type(num_gpus) is not int or num_gpus < 1:
+        raise ValueError("num_gpus must be positive")
+    if run_dir.exists():
+        raise FileExistsError(f"run directory already exists: {run_dir}")
+    if run_dir == data_root or data_root in run_dir.parents:
+        raise ValueError("run directory must be outside the source dataset")
+    started = timestamp()
+    run_dir.mkdir(parents=True)
+    for folder in ("logs", "predictions", "evaluation", "checkpoints", "visualizations"):
+        (run_dir / folder).mkdir()
+    manifest = {"experiment_id": run_dir.name, "stage": "yolo26", "pipeline": pipeline_name(config_path),
+                "model": config["model"], "run_dir": str(run_dir), "started_at": started,
+                "status": "preparing", "history": [{"status": "preparing", "at": started}],
+                "config_source": str(config_path), "config_snapshot": "config.yaml",
+                "parameters": "parameters.json", "invocation": invocation(), "gpu_count": num_gpus,
+                "dataset": {split: str(data_root / f"{split}.json") for split in ("train", "val", "test")}}
+    _write_json(run_dir / "manifest.json", manifest)
+    try:
+        prepared = prepare_yolo_data(data_root, run_dir)
+        import yaml
+
+        (run_dir / "config.yaml").write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
+        (run_dir / "command.txt").write_text(invocation() + "\n", encoding="utf-8")
+        (run_dir / "environment.txt").write_text(environment_text() +
+                                                 f"ultralytics: {_version('ultralytics')}\n", encoding="utf-8")
+        frozen = subprocess.run(["uv", "pip", "freeze", "--cache-dir", str(run_dir / "uv-cache"),
+                                 "--python", sys.executable],
+                                text=True, capture_output=True, check=True)
+        (run_dir / "environment-lock.txt").write_text(frozen.stdout, encoding="utf-8")
+        fingerprints = dataset_fingerprint(data_root)
+        fingerprints["derived_data/dataset.yaml"] = hashlib.sha256(
+            Path(prepared["dataset_yaml"]).read_bytes()).hexdigest()
+        if prepared["dropped_train_annotation_ids"]:
+            fingerprints["derived_data/train.json"] = hashlib.sha256(
+                (run_dir / "derived_data/train.json").read_bytes()).hexdigest()
+        _write_json(run_dir / "dataset_fingerprint.json", fingerprints)
+        for key, filename in (("validation", "data_validation.json"),
+                              ("label_preparation", "label_preparation.json"),
+                              ("image_map", "image_map.json"),
+                              ("category_mapping", "category_mapping.json")):
+            _write_json(run_dir / filename, prepared[key])
+        parameters = {"config_source": str(config_path), "data_root": str(data_root),
+                      "dataset_yaml": prepared["dataset_yaml"], "gpu_count": num_gpus,
+                      "per_gpu_batch_size": config["per_gpu_batch_size"],
+                      "global_batch_size": config["per_gpu_batch_size"] * num_gpus,
+                      "seed": config["train"].get("seed", 0),
+                      "dataset_preprocessing": prepared["validation"]["preprocessing"],
+                      "checkpoint_selection": "Ultralytics validation fitness (best.pt), not course AP",
+                      "train": config["train"], "predict": config["predict"], "model": config["model"]}
+        _write_json(run_dir / "parameters.json", parameters)
+        dataset = manifest["dataset"].copy()
+        if prepared["dropped_train_annotation_ids"]:
+            dataset["train"] = str(run_dir / "derived_data/train.json")
+        _manifest(run_dir, status="prepared", **{key: parameters[key] for key in
+                  ("dataset_preprocessing", "seed", "per_gpu_batch_size", "global_batch_size",
+                   "checkpoint_selection")}, dataset_yaml=prepared["dataset_yaml"],
+                  dataset=dataset, source_train=str(data_root / "train.json"),
+                  dropped_train_annotation_ids=prepared["dropped_train_annotation_ids"])
+        return run_dir
+    except Exception as exc:
+        _manifest(run_dir, status="failed", failed_stage="prepare", error=str(exc))
+        raise
+
+
+def _parameters(run_dir: Path) -> dict:
+    manifest = json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))
+    if manifest.get("stage") != "yolo26":
+        raise ValueError("run directory is not a YOLO26 experiment")
+    return json.loads((run_dir / "parameters.json").read_text(encoding="utf-8"))
+
+
+def _worker_command(run_dir: Path, stage: str, *extra: str) -> list[str]:
+    return [sys.executable, "-m", "ego_detection.yolo26", stage, "--run-dir", str(run_dir), *extra]
+
+
+def train_yolo(run_dir: Path, num_gpus: int) -> Path:
+    run_dir = run_dir.resolve()
+    params = _parameters(run_dir)
+    if num_gpus != params["gpu_count"]:
+        raise ValueError("GPU count differs from prepared run")
+    if (run_dir / "ultralytics/results.csv").exists() or any((run_dir / "ultralytics/weights").glob("*.pt")):
+        raise FileExistsError("training outputs already exist; prepare a fresh run (automatic resume is unsupported)")
+    check_yolo_environment(num_gpus)
+    _configure_cublas_workspace()
+    command = _worker_command(run_dir, "train")
+    _manifest(run_dir, status="training", train_command=shlex.join(command),
+              cublas_workspace_config=os.environ["CUBLAS_WORKSPACE_CONFIG"])
+    try:
+        _run_logged(command, run_dir / "logs/train.log", cwd=run_dir)
+        for name in ("best", "last"):
+            source = run_dir / "ultralytics/weights" / f"{name}.pt"
+            if not source.is_file():
+                raise FileNotFoundError(f"Ultralytics did not write {source}")
+            target = run_dir / "checkpoints" / f"{name}.pt"
+            if target.is_symlink() or target.is_file():
+                target.unlink()
+            target.symlink_to(source)
+        best = run_dir / "checkpoints/best.pt"
+        log = re.sub(r"\x1b\[[0-9;]*m", "", (run_dir / "logs/train.log").read_text(encoding="utf-8"))
+        optimizers = [line.strip() for line in log.splitlines() if "optimizer:" in line]
+        _write_json(run_dir / "training_summary.json", {
+            "checkpoint_selection": params["checkpoint_selection"], "optimizer_log": optimizers,
+            "best_checkpoint": str(best), "last_checkpoint": str(run_dir / "checkpoints/last.pt"),
+            "native_metrics": str(run_dir / "ultralytics/results.csv"),
+            "resolved_args": str(run_dir / "ultralytics/args.yaml")})
+        _manifest(run_dir, status="trained", best_checkpoint=str(best),
+                  final_checkpoint=str(run_dir / "checkpoints/last.pt"),
+                  training_summary="training_summary.json")
+        return best
+    except Exception as exc:
+        _manifest(run_dir, status="train_failed", failed_stage="train", error=str(exc))
+        raise
+
+
+def result_predictions(result, image_id: int, to_dataset: dict[int, int]) -> list[dict]:
+    """Convert native original-image xyxy boxes without passing IDs through tensors."""
+    output = []
+    seen = set()
+    for box, cls, score in zip(result.boxes.xyxy.cpu().tolist(), result.boxes.cls.cpu().tolist(),
+                               result.boxes.conf.cpu().tolist()):
+        if not math.isfinite(cls) or not float(cls).is_integer() or int(cls) not in to_dataset:
+            raise ValueError(f"unknown predicted class: {cls}")
+        if not math.isfinite(score) or not 0 <= score <= 1:
+            raise ValueError(f"invalid prediction score: {score}")
+        if len(box) != 4 or any(not math.isfinite(value) for value in box):
+            raise ValueError("invalid predicted box")
+        if box[2] <= box[0] or box[3] <= box[1]:
+            continue
+        bbox = xyxy_to_xywh(box)
+        key = (to_dataset[int(cls)], *bbox, score)
+        if key in seen:
+            continue
+        seen.add(key)
+        output.append({"image_id": image_id, "category_id": to_dataset[int(cls)],
+                       "bbox": bbox, "score": score})
+    return output
+
+
+def infer_yolo(run_dir: Path, split: str, checkpoint: Path | None = None) -> Path:
+    if split not in ("val", "test"):
+        raise ValueError("split must be val or test")
+    run_dir = run_dir.resolve()
+    params = _parameters(run_dir)
+    check_yolo_environment(1)
+    checkpoint = checkpoint.resolve() if checkpoint else run_dir / "checkpoints/best.pt"
+    if not checkpoint.is_file():
+        raise FileNotFoundError(checkpoint)
+    command = _worker_command(run_dir, "predict", "--split", split, "--checkpoint", str(checkpoint))
+    _manifest(run_dir, status=f"inferring_{split}", **{f"infer_{split}_command": shlex.join(command),
+                                                     f"infer_{split}_checkpoint": str(checkpoint)})
+    try:
+        _run_logged(command, run_dir / f"logs/infer_{split}.log", cwd=run_dir)
+        output = run_dir / f"predictions/{split}.bbox.json"
+        validation = validate_predictions(Path(params["data_root"]) / f"{split}.json", output)
+        _write_json(run_dir / f"evaluation/{split}_prediction_validation.json", validation)
+        if not validation["ok"]:
+            raise ValueError(f"invalid {split} predictions: {validation['errors'][:5]}")
+        _manifest(run_dir, status=f"{split}_predicted", **{f"{split}_prediction": str(output)})
+        return output
+    except Exception as exc:
+        _manifest(run_dir, status="failed", failed_stage=f"infer_{split}", error=str(exc))
+        raise
+
+
+def run_yolo(config: Path, run_dir: Path | None, num_gpus: int, data_root: Path = DATA_ROOT) -> dict:
+    _configure_cublas_workspace()
+    check_yolo_environment(num_gpus)
+    run_dir = (run_dir or new_run_dir(pipeline_name(config))).resolve()
+    prepare_yolo(config, run_dir, num_gpus, data_root)
+    stage = "train"
+    try:
+        train_yolo(run_dir, num_gpus)
+        stage = "infer_val"
+        infer_yolo(run_dir, "val")
+        stage = "evaluate"
+        metrics = evaluate(run_dir)
+        stage = "infer_test"
+        prediction = infer_yolo(run_dir, "test")
+        stage = "export_submission"
+        submission = run_dir / "submission.csv"
+        export_submission(data_root.resolve() / "test.json", prediction, submission)
+        validation = validate_submission(data_root.resolve() / "test.json", submission)
+        _write_json(run_dir / "evaluation/submission_validation.json", validation)
+        if not validation["ok"]:
+            raise ValueError(f"invalid submission: {validation['errors'][:5]}")
+        _manifest(run_dir, status="completed", submission=str(submission))
+        return {"run_dir": str(run_dir), "metrics": metrics,
+                "dataset_preprocessing": metrics["dataset_preprocessing"], "submission": str(submission)}
+    except Exception as exc:
+        _manifest(run_dir, status="failed", failed_stage=stage, error=str(exc))
+        raise
+
+
+def _train_worker(run_dir: Path, params: dict) -> None:
+    from ultralytics import YOLO
+
+    model_source = params["model"]
+    if re.fullmatch(r"yolo26[nslmx]\.pt", model_source):
+        from ultralytics.utils.downloads import attempt_download_asset
+
+        directory = run_dir / "checkpoints/pretrained"
+        directory.mkdir(parents=True, exist_ok=True)
+        model_source = attempt_download_asset(str(directory / model_source))
+    checkpoint = Path(model_source).resolve()
+    _write_json(run_dir / "pretrained_checkpoint.json", {
+        "path": str(checkpoint), "sha256": hashlib.sha256(checkpoint.read_bytes()).hexdigest()})
+    model = YOLO(str(checkpoint), task="detect")
+    devices = list(range(params["gpu_count"]))
+    model.train(**params["train"], data=params["dataset_yaml"], batch=params["global_batch_size"],
+                device=devices if len(devices) > 1 else devices[0],
+                project=str(run_dir), name="ultralytics", exist_ok=True)
+
+
+def _predict_worker(run_dir: Path, params: dict, split: str, checkpoint: Path) -> None:
+    import yaml
+    from ultralytics import YOLO
+
+    mapping = json.loads((run_dir / "category_mapping.json").read_text(encoding="utf-8"))
+    to_dataset = {int(key): value for key, value in mapping["to_dataset"].items()}
+    image_map = json.loads((run_dir / "image_map.json").read_text(encoding="utf-8"))
+    paths = [key for key, value in image_map.items() if value["split"] == split]
+    model = YOLO(str(checkpoint), task="detect")
+    names = yaml.safe_load(Path(params["dataset_yaml"]).read_text(encoding="utf-8"))["names"]
+    checkpoint_names = model.names
+    if isinstance(checkpoint_names, list):
+        checkpoint_names = dict(enumerate(checkpoint_names))
+    if checkpoint_names != dict(enumerate(names)):
+        raise ValueError("checkpoint class names/order differ from the prepared dataset")
+    batch = params["predict"].get("batch", 16)
+    output, seen = [], set()
+    raw_detections = 0
+    # Bounded chunks avoid loading all 2,000 images into memory at once.
+    for start in range(0, len(paths), batch):
+        chunk = paths[start:start + batch]
+        for result in model.predict(source=chunk, device=0, stream=True, save=False, **params["predict"]):
+            path = str(Path(result.path).absolute())
+            if path not in image_map or path not in chunk or path in seen:
+                raise ValueError(f"unexpected or duplicate prediction image path: {path}")
+            seen.add(path)
+            raw_detections += len(result.boxes)
+            output.extend(result_predictions(result, image_map[path]["image_id"], to_dataset))
+    if seen != set(paths):
+        raise ValueError("Ultralytics did not return a result for every split image")
+    (run_dir / f"predictions/{split}.bbox.json").write_text(
+        json.dumps(output, allow_nan=False) + "\n", encoding="utf-8")
+    _write_json(run_dir / f"evaluation/{split}_inference_summary.json", {
+        "images": len(seen), "raw_detections": raw_detections, "detections": len(output),
+        "dropped_degenerate_or_exact_duplicate_boxes": raw_detections - len(output),
+        "checkpoint": str(checkpoint), "predict": params["predict"]})
+
+
+def worker_main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("stage", choices=("train", "predict"))
+    parser.add_argument("--run-dir", type=Path, required=True)
+    parser.add_argument("--split", choices=("val", "test"))
+    parser.add_argument("--checkpoint", type=Path)
+    args = parser.parse_args()
+    run_dir = args.run_dir.resolve()
+    params = _parameters(run_dir)
+    settings_dir = run_dir / "ultralytics_settings"
+    settings_dir.mkdir(exist_ok=True)
+    os.environ["YOLO_CONFIG_DIR"] = str(settings_dir)
+    matplotlib_dir = run_dir / "matplotlib_cache"
+    matplotlib_dir.mkdir(exist_ok=True)
+    os.environ["MPLCONFIGDIR"] = str(matplotlib_dir)
+    _configure_cublas_workspace()
+    from ultralytics import settings
+
+    settings.update({"datasets_dir": str(run_dir / "derived_data"),
+                     "weights_dir": str(run_dir / "checkpoints/pretrained"),
+                     "runs_dir": str(run_dir), "sync": False,
+                     **{name: False for name in ("clearml", "comet", "dvc", "mlflow",
+                                                "raytune", "tensorboard", "wandb")}})
+    if args.stage == "train":
+        _train_worker(run_dir, params)
+    else:
+        if args.split is None or args.checkpoint is None:
+            parser.error("predict requires --split and --checkpoint")
+        _predict_worker(run_dir, params, args.split, args.checkpoint)
+
+
+if __name__ == "__main__":
+    worker_main()

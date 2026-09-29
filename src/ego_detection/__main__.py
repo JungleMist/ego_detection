@@ -73,6 +73,24 @@ def main() -> None:
         command.add_argument("--gpus", type=int, default=1)
         command.add_argument("--data-root", type=Path, default=DATA_ROOT)
 
+    # Keep YOLO dependencies lazy so baseline and data commands remain independent.
+    for name in ("prepare-yolo26", "run-yolo26"):
+        command = sub.add_parser(name, help="prepare or run the independent YOLO26 pipeline")
+        command.add_argument("--config", type=Path,
+                             default=DATA_ROOT.parents[1] / "configs/baselines/yolo26s_20e.yaml")
+        command.add_argument("--run-dir", type=Path)
+        command.add_argument("--gpus", type=int, default=1)
+        command.add_argument("--data-root", type=Path, default=DATA_ROOT)
+    yolo_preflight = sub.add_parser("check-yolo26-env", help="verify Ultralytics and CUDA without MMCV")
+    yolo_preflight.add_argument("--gpus", type=int, default=1)
+    yolo_training = sub.add_parser("train-yolo26")
+    yolo_training.add_argument("--run-dir", type=Path, required=True)
+    yolo_training.add_argument("--gpus", type=int, default=1)
+    yolo_inference = sub.add_parser("infer-yolo26")
+    yolo_inference.add_argument("--run-dir", type=Path, required=True)
+    yolo_inference.add_argument("--split", choices=("val", "test"), required=True)
+    yolo_inference.add_argument("--checkpoint", type=Path)
+
     preflight = sub.add_parser("check-training-env", help="verify CUDA, MMDetection, and model ops")
     preflight.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     preflight.add_argument("--gpus", type=int, default=1)
@@ -157,6 +175,20 @@ def main() -> None:
                          status="completed", started_at=started_at)
         print(f"Device report: {out}")
         print(json.dumps(result, indent=2))
+    elif args.command in {"prepare-yolo26", "run-yolo26", "train-yolo26", "infer-yolo26", "check-yolo26-env"}:
+        from .yolo26 import check_yolo_environment, infer_yolo, prepare_yolo, run_yolo, train_yolo
+
+        if args.command == "prepare-yolo26":
+            run_dir = args.run_dir or new_run_dir(pipeline_name(args.config))
+            print(prepare_yolo(args.config, run_dir, args.gpus, args.data_root))
+        elif args.command == "run-yolo26":
+            print(json.dumps(run_yolo(args.config, args.run_dir, args.gpus, args.data_root), indent=2))
+        elif args.command == "train-yolo26":
+            print(train_yolo(args.run_dir, args.gpus))
+        elif args.command == "infer-yolo26":
+            print(infer_yolo(args.run_dir, args.split, args.checkpoint))
+        else:
+            print(json.dumps(check_yolo_environment(args.gpus), indent=2))
     elif args.command == "prepare":
         run_dir = args.run_dir or new_run_dir(pipeline_name(args.config))
         print(prepare(args.config, run_dir, args.gpus, args.data_root))

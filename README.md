@@ -144,6 +144,96 @@ MMCV compilation and actual multi-GPU training must be checked on the Linux
 server; they have not been validated on this macOS workstation.
 Each experiment records `uv pip freeze` in `environment-lock.txt`.
 
+### YOLO26 alongside the MMDetection baseline
+
+The root lock also includes `ultralytics==8.4.165`. YOLO26 has independent
+entry points and does not use MMDetection configs or compiled MMCV ops.
+On an already provisioned Linux root environment, install the added packages
+with `uv sync --locked`; first-time shared CUDA setup still uses the script
+above. The older `environments/cu128` lock does not include Ultralytics.
+
+The default `configs/baselines/yolo26s_20e.yaml` uses COCO-pretrained YOLO26s,
+20 epochs, input size 640, seed 3407, and **16 images per GPU**. The global
+batch is `16 * --gpus`. Training uses Ultralytics' optimizer selection,
+augmentation and scheduling, with three warmup epochs and mosaic disabled
+for the final five epochs. Equal epoch counts do not imply equal training
+compute or identical preprocessing between detectors.
+
+```bash
+# Check the root environment without requiring MMCV operations.
+CUDA_VISIBLE_DEVICES=0,1,2,3 uv run --locked --no-sync python -m ego_detection \
+  check-yolo26-env --gpus 4
+
+# Full workflow: prepare, train, val inference, official evaluation,
+# test inference, and validated competition CSV.
+CUDA_VISIBLE_DEVICES=0,1,2,3 bash scripts/run_yolo26.sh --gpus 4
+
+# Alternative model/training settings belong in a separate YAML config.
+bash scripts/run_yolo26.sh --config configs/baselines/yolo26s_20e.yaml \
+  --gpus 1 --data-root resource/data
+```
+
+The preparation stage reuses the supplied `labels/train` and `labels/val`
+files and verifies every box against COCO with a normalized tolerance of
+`1e-6`. It writes cleaned label copies and individual image symlinks under
+the experiment's `derived_data/`, preserving source files. Boxes crossing
+image boundaries are clipped; boxes with nonpositive size or no intersection
+are dropped. `label_preparation.json` records source and derived label
+hashes, counts, and affected files/annotation IDs. An absolute dataset root
+in the generated YAML avoids the supplied `path: ../data` ambiguity and
+keeps Ultralytics label caches inside the experiment.
+Preparation verifies source image dimensions and integrity without repairing
+images; a JPEG missing its end marker is rejected before Ultralytics can
+write through the image symlink.
+
+`preprocess-images` now copies normalized YOLO text labels together with
+resized images. Existing processed datasets without labels can use their
+`preprocessing_record.json` source directory; labels are still checked
+against the processed COCO geometry before use. Dataset preprocessing
+metadata is retained in parameters, manifest, and official metrics.
+
+For separate stages, choose a fresh run directory:
+
+```bash
+RUN_DIR=outputs/yolo26_manual_run
+uv run --locked --no-sync python -m ego_detection prepare-yolo26 \
+  --run-dir "$RUN_DIR" --gpus 4 --data-root resource/data
+CUDA_VISIBLE_DEVICES=0,1,2,3 uv run --locked --no-sync python -m ego_detection \
+  train-yolo26 --run-dir "$RUN_DIR" --gpus 4
+CUDA_VISIBLE_DEVICES=0 uv run --locked --no-sync python -m ego_detection \
+  infer-yolo26 --run-dir "$RUN_DIR" --split val
+uv run --locked --no-sync python -m ego_detection evaluate --run-dir "$RUN_DIR"
+CUDA_VISIBLE_DEVICES=0 uv run --locked --no-sync python -m ego_detection \
+  infer-yolo26 --run-dir "$RUN_DIR" --split test
+uv run --locked --no-sync python -m ego_detection export-submission \
+  --metadata resource/data/test.json --pred "$RUN_DIR/predictions/test.bbox.json" \
+  --out "$RUN_DIR/submission.csv"
+```
+
+`train-yolo26` saves native outputs in `ultralytics/` and exposes
+`checkpoints/best.pt` and `checkpoints/last.pt`. Inference selects **best.pt**
+by default; `--checkpoint` can override it. Checkpoint class names and their
+order must match the prepared dataset. Best selection uses Ultralytics
+validation fitness on cleaned YOLO labels, not the course evaluator.
+Predictions are converted to original COCO category IDs and pixel `xywh`,
+with `conf=0.001` and `max_det=100`. Final reported AP uses the supplied
+`resource/eval.py` and the original validation COCO annotations, including
+their original boundary boxes. `training_summary.json` points to native
+metrics and resolved training arguments and records optimizer log lines.
+Degenerate boxes and completely identical detections are removed during
+conversion, without adding NMS. Each split's inference summary records these
+counts and verifies that every metadata image was processed, including
+images with no detections.
+
+Both pipelines use date/pipeline/timestamp output directories, configuration
+snapshots, environment freezing, dataset fingerprints, manifest history,
+prediction validation, official metrics, and competition submission checks.
+Training and inference commands require CUDA and fail explicitly on macOS;
+preparation and unit tests can run on macOS. A Linux one-epoch subset test
+is still required before a full run. No automatic resume is provided in
+this initial YOLO26 entry point.
+Existing training outputs are not overwritten; prepare a fresh run instead.
+
 On macOS ARM64, the same root project installs native PyTorch for development
 and excludes the Linux-only MMDetection dependencies:
 
