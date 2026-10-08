@@ -9,6 +9,7 @@ import math
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -60,7 +61,8 @@ def load_config(path: Path) -> dict:
     import yaml
 
     config = yaml.safe_load(path.read_text(encoding="utf-8"))
-    if not isinstance(config, dict) or set(config) != {"model", "per_gpu_batch_size", "train", "predict"}:
+    required = {"model", "per_gpu_batch_size", "train", "predict"}
+    if not isinstance(config, dict) or not required <= set(config) or set(config) - required - {"architecture"}:
         raise ValueError("YOLO config requires model, per_gpu_batch_size, train, and predict")
     model = config["model"]
     if not isinstance(model, str) or not model:
@@ -71,6 +73,20 @@ def load_config(path: Path) -> dict:
         if checkpoint.suffix != ".pt" or not checkpoint.is_file():
             raise ValueError("model must be an official YOLO26 checkpoint name or an existing .pt file")
         config["model"] = str(checkpoint.resolve())
+    if "architecture" in config:
+        architecture = config["architecture"]
+        if not isinstance(architecture, str) or not architecture:
+            raise ValueError("architecture must be a YAML file")
+        architecture_path = Path(architecture)
+        architecture_path = (architecture_path if architecture_path.is_absolute() else
+                             path.resolve().parent / architecture_path).resolve()
+        if architecture_path.suffix not in {".yaml", ".yml"} or not architecture_path.is_file():
+            raise ValueError("architecture must be an existing YAML file")
+        graph = yaml.safe_load(architecture_path.read_text(encoding="utf-8"))
+        head = graph.get("head") if isinstance(graph, dict) else None
+        if not isinstance(head, list) or not head or head[-1][:3] != [[19, 22, 25, 28], 1, "Detect"]:
+            raise ValueError("architecture must define the YOLO26 P2/4-P5/32 detection head")
+        config["architecture"] = str(architecture_path)
     if type(config["per_gpu_batch_size"]) is not int or config["per_gpu_batch_size"] < 1:
         raise ValueError("per_gpu_batch_size must be a positive integer")
     for section in ("train", "predict"):
@@ -138,6 +154,17 @@ def prepare_yolo(config_path: Path, run_dir: Path, num_gpus: int, data_root: Pat
         prepared = prepare_yolo_data(data_root, run_dir)
         import yaml
 
+        architecture_snapshot = None
+        if "architecture" in config:
+            scale_match = re.search(r"yolo26([nslmx])\.pt$", config["model"])
+            if scale_match is None:
+                raise ValueError("P2 architecture requires an official YOLO26 scale checkpoint")
+            architecture_snapshot = run_dir / f"yolo26{scale_match.group(1)}-p2.yaml"
+            shutil.copyfile(config["architecture"], architecture_snapshot)
+        # Store the detection scales per run so later analyses can distinguish P2/4
+        # experiments from older three-head runs without consulting today's config.
+        detection_strides = [4, 8, 16, 32] if architecture_snapshot else [8, 16, 32]
+        p2_enabled = 4 in detection_strides
         (run_dir / "config.yaml").write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
         (run_dir / "command.txt").write_text(invocation() + "\n", encoding="utf-8")
         (run_dir / "environment.txt").write_text(environment_text() +
@@ -147,6 +174,8 @@ def prepare_yolo(config_path: Path, run_dir: Path, num_gpus: int, data_root: Pat
                                 text=True, capture_output=True, check=True)
         (run_dir / "environment-lock.txt").write_text(frozen.stdout, encoding="utf-8")
         fingerprints = dataset_fingerprint(data_root)
+        if architecture_snapshot is not None:
+            fingerprints[architecture_snapshot.name] = hashlib.sha256(architecture_snapshot.read_bytes()).hexdigest()
         fingerprints["derived_data/dataset.yaml"] = hashlib.sha256(
             Path(prepared["dataset_yaml"]).read_bytes()).hexdigest()
         if prepared["dropped_train_annotation_ids"]:
@@ -165,14 +194,18 @@ def prepare_yolo(config_path: Path, run_dir: Path, num_gpus: int, data_root: Pat
                       "seed": config["train"].get("seed", 0),
                       "dataset_preprocessing": prepared["validation"]["preprocessing"],
                       "checkpoint_selection": "Ultralytics validation fitness (best.pt), not course AP",
-                      "train": config["train"], "predict": config["predict"], "model": config["model"]}
+                      "train": config["train"], "predict": config["predict"], "model": config["model"],
+                      "architecture": str(architecture_snapshot) if architecture_snapshot else None,
+                      "p2_enabled": p2_enabled, "detection_strides": detection_strides}
         _write_json(run_dir / "parameters.json", parameters)
         dataset = manifest["dataset"].copy()
         if prepared["dropped_train_annotation_ids"]:
             dataset["train"] = str(run_dir / "derived_data/train.json")
         _manifest(run_dir, status="prepared", **{key: parameters[key] for key in
                   ("dataset_preprocessing", "seed", "per_gpu_batch_size", "global_batch_size",
-                   "checkpoint_selection")}, dataset_yaml=prepared["dataset_yaml"],
+                   "checkpoint_selection", "p2_enabled", "detection_strides")},
+                  architecture=str(architecture_snapshot) if architecture_snapshot else None,
+                  dataset_yaml=prepared["dataset_yaml"],
                   dataset=dataset, source_train=str(data_root / "train.json"),
                   dropped_train_annotation_ids=prepared["dropped_train_annotation_ids"])
         return run_dir
@@ -319,9 +352,11 @@ def _train_worker(run_dir: Path, params: dict) -> None:
     checkpoint = Path(model_source).resolve()
     _write_json(run_dir / "pretrained_checkpoint.json", {
         "path": str(checkpoint), "sha256": hashlib.sha256(checkpoint.read_bytes()).hexdigest()})
-    model = YOLO(str(checkpoint), task="detect")
+    architecture = params.get("architecture")
+    model = YOLO(architecture or str(checkpoint), task="detect")
     devices = list(range(params["gpu_count"]))
-    model.train(**params["train"], data=params["dataset_yaml"], batch=params["global_batch_size"],
+    model.train(**params["train"], **({"pretrained": str(checkpoint)} if architecture else {}),
+                data=params["dataset_yaml"], batch=params["global_batch_size"],
                 device=devices if len(devices) > 1 else devices[0],
                 project=str(run_dir), name="ultralytics", exist_ok=True)
 

@@ -553,6 +553,15 @@ class Yolo26Tests(unittest.TestCase):
 
         return prepare_yolo(self.config, self.run, gpus, data or self.data)
 
+    def test_yolo_p2_architecture_has_four_detection_scales(self):
+        from ultralytics import YOLO
+
+        self.prepare()
+        params = json.loads((self.run / "parameters.json").read_text())
+        model = YOLO(params["architecture"], task="detect")
+        self.assertEqual(model.model.stride.tolist(), [4.0, 8.0, 16.0, 32.0])
+        self.assertEqual(model.model.model[-1].nl, 4)
+
     def test_yolo_labels_clip_drop_and_reject_mismatch(self):
         from ego_detection.yolo26_data import clean_labels
 
@@ -579,6 +588,15 @@ class Yolo26Tests(unittest.TestCase):
         configured_batch = yaml.safe_load(self.config.read_text())["per_gpu_batch_size"]
         self.assertEqual((params["per_gpu_batch_size"], params["global_batch_size"]),
                          (configured_batch, configured_batch * 4))
+        architecture = Path(params["architecture"])
+        self.assertEqual(architecture, self.run / "yolo26s-p2.yaml")
+        self.assertEqual(architecture.read_bytes(), (self.config.parent / "yolo26-p2.yaml").read_bytes())
+        fingerprints = json.loads((self.run / "dataset_fingerprint.json").read_text())
+        self.assertIn(architecture.name, fingerprints)
+        manifest = json.loads((self.run / "manifest.json").read_text())
+        for record in (params, manifest):
+            self.assertIs(record["p2_enabled"], True)
+            self.assertEqual(record["detection_strides"], [4, 8, 16, 32])
         mapping = json.loads((self.run / "category_mapping.json").read_text())
         self.assertEqual(mapping["to_dataset"], {"0": 3, "1": 7})
         dataset = yaml.safe_load((self.run / "derived_data/dataset.yaml").read_text())
@@ -590,6 +608,20 @@ class Yolo26Tests(unittest.TestCase):
         self.assertEqual(before, {str(p): p.read_bytes() for p in self.data.rglob("*") if p.is_file()})
         with self.assertRaises(FileExistsError):
             self.prepare()
+
+    def test_yolo_legacy_architecture_records_no_p2(self):
+        import yaml
+        from ego_detection.yolo26 import prepare_yolo
+
+        config = yaml.safe_load(self.config.read_text())
+        config.pop("architecture")
+        legacy = self.root / "legacy.yaml"
+        legacy.write_text(yaml.safe_dump(config))
+        prepare_yolo(legacy, self.run, 1, self.data)
+        for name in ("parameters.json", "manifest.json"):
+            record = json.loads((self.run / name).read_text())
+            self.assertIs(record["p2_enabled"], False)
+            self.assertEqual(record["detection_strides"], [8, 16, 32])
 
     def test_yolo_prepare_cleans_invalid_train_annotation_only_in_run(self):
         path = self.data / "train.json"
@@ -671,6 +703,7 @@ class Yolo26Tests(unittest.TestCase):
         self.assertEqual(kwargs["device"], [0, 1, 2, 3])
         self.assertEqual(kwargs["epochs"], 20)
         self.assertEqual(kwargs["name"], "ultralytics")
+        self.assertEqual(kwargs["pretrained"], str(checkpoint.resolve()))
 
     def test_yolo_pretrained_cache_reused_across_runs(self):
         from types import SimpleNamespace
@@ -698,7 +731,8 @@ class Yolo26Tests(unittest.TestCase):
         self.assertEqual(downloader.call_count, 1)
         checkpoint = cache / params["model"]
         self.assertEqual(checkpoint.read_bytes(), b"complete checkpoint")
-        self.assertEqual(constructor.call_args.args[0], str(checkpoint))
+        self.assertEqual(constructor.call_args.args[0], str(self.run / "yolo26s-p2.yaml"))
+        self.assertEqual(constructor.return_value.train.call_args.kwargs["pretrained"], str(checkpoint))
         first = json.loads((self.run / "pretrained_checkpoint.json").read_text())
         second = json.loads((second_run / "pretrained_checkpoint.json").read_text())
         self.assertEqual(first, second)

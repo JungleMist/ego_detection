@@ -1,4 +1,5 @@
 model: yolo26m.pt
+architecture: yolo26-p2.yaml
 per_gpu_batch_size: 64
 train:
   epochs: 20
