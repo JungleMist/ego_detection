@@ -1,0 +1,10 @@
+variants:
+  - name: p640
+    predict:
+      imgsz: 640
+  - name: p800
+    predict:
+      imgsz: 800
+  - name: p960
+    predict:
+      imgsz: 960

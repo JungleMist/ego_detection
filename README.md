@@ -251,6 +251,29 @@ conversion, without adding NMS. Each split's inference summary records these
 counts and verifies that every metadata image was processed, including
 images with no detections.
 
+To compare validation inference settings on the existing 202609291350 YOLO26x
+checkpoint, run this on a Linux CUDA host with the same repository data and
+saved run artifacts:
+
+```bash
+RUN_DIR=outputs/20260929/yolo26x_50e/202609291350
+CUDA_VISIBLE_DEVICES=0 uv run --locked --no-sync python -m ego_detection \
+  sweep-yolo26 --run-dir "$RUN_DIR" \
+  --sweep-config configs/baselines/yolo26x_202609291350_inference_scales.yaml \
+  --data-root resource/data \
+  --out-dir "$RUN_DIR/inference_sweeps/scale_640_800_960"
+```
+
+The sweep YAML lists named `predict` overrides. Each variant inherits all other
+prediction settings from the run's saved `parameters.json`, uses the same
+`best.pt`, and writes its own prediction, course validation score, per-class AP,
+and inference duration under the new output directory. `summary.csv` compares
+mAP, AP50, AP75, and small/medium/large AP. The command checks the saved
+validation metadata fingerprint, image coverage, and category order; it does
+not write to the original run's predictions, evaluation, manifest, or submission.
+It uses only the validation split, not test data. Choose a new `--out-dir` for
+each sweep; an existing output directory is rejected.
+
 Both pipelines use date/pipeline/timestamp output directories, configuration
 snapshots, environment freezing, dataset fingerprints, manifest history,
 prediction validation, official metrics, and competition submission checks.

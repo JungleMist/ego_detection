@@ -347,14 +347,22 @@ def infer(run_dir: Path, split: str, checkpoint: Path | None = None) -> Path:
 
 
 def parse_official_metrics(text: str, categories: list[dict]) -> dict:
-    metrics = {"bbox_mAP_50_95": None, "bbox_AP50": None, "bbox_AP75": None, "per_class": {}}
+    metrics = {"bbox_mAP_50_95": None, "bbox_AP50": None, "bbox_AP75": None,
+               "bbox_AP_small": None, "bbox_AP_medium": None, "bbox_AP_large": None,
+               "per_class": {}}
     names = {item["name"] for item in categories}
     for line in text.splitlines():
-        match = re.search(r"Average Precision\s*\(AP\).*IoU=\s*([0-9.:]+)\s*\| area=\s*all\s*\| maxDets=\s*100\s*\]\s*=\s*([\d.-]+)", line)
+        match = re.search(r"Average Precision\s*\(AP\).*IoU=\s*([0-9.:]+)\s*\| area=\s*(all|small|medium|large)\s*\| maxDets=\s*100\s*\]\s*=\s*([\d.-]+)", line)
         if match:
-            key = {"0.50:0.95": "bbox_mAP_50_95", "0.50": "bbox_AP50", "0.75": "bbox_AP75"}.get(match.group(1))
+            iou, area = match.group(1), match.group(2)
+            if area == "all":
+                key = {"0.50:0.95": "bbox_mAP_50_95", "0.50": "bbox_AP50",
+                       "0.75": "bbox_AP75"}.get(iou)
+            else:
+                key = {"small": "bbox_AP_small", "medium": "bbox_AP_medium",
+                       "large": "bbox_AP_large"}.get(area) if iou == "0.50:0.95" else None
             if key:
-                metrics[key] = float(match.group(2))
+                metrics[key] = float(match.group(3))
         if ":" in line:
             name, value = (part.strip() for part in line.rsplit(":", 1))
             if name in names:
@@ -383,24 +391,37 @@ def evaluate(run_dir: Path, data_root: Path | None = None) -> dict:
     command = [sys.executable, str(COURSE_ROOT / "eval.py"), "--gt", str(metadata),
                "--pred", str(prediction), "--per-class"]
     _manifest(run_dir, status="evaluating", evaluate_command=shlex.join(command))
+    metrics = evaluate_prediction_file(metadata, prediction, run_dir,
+                                       manifest.get("dataset_preprocessing"), validation)
+    _manifest(run_dir, status="validated", metrics="logs/metrics.json")
+    return metrics
+
+
+def evaluate_prediction_file(metadata: Path, prediction: Path, output_dir: Path,
+                             dataset_preprocessing=None, prediction_validation: dict | None = None) -> dict:
+    """Score an isolated validation prediction without changing its source run."""
+    validation = prediction_validation or validate_predictions(metadata, prediction)
+    if not validation["ok"] or validation["detections"] == 0:
+        raise ValueError(f"validation prediction is empty or invalid: {validation['errors'][:5]}")
+    command = [sys.executable, str(COURSE_ROOT / "eval.py"), "--gt", str(metadata),
+               "--pred", str(prediction), "--per-class"]
     result = subprocess.run(command, cwd=PROJECT_ROOT, text=True, capture_output=True, check=False)
-    output = run_dir / "evaluation/val_metrics.txt"
+    output = output_dir / "evaluation/val_metrics.txt"
     output.write_text("$ " + shlex.join(command) + "\n" + result.stdout + result.stderr,
                       encoding="utf-8")
     if result.returncode:
         raise subprocess.CalledProcessError(result.returncode, command)
-    categories = val_data["categories"]
+    categories = load_coco(metadata)["categories"]
     metrics = parse_official_metrics(result.stdout, categories)
     if any(metrics[key] is None for key in ("bbox_mAP_50_95", "bbox_AP50", "bbox_AP75")) or len(metrics["per_class"]) != len(categories):
         raise ValueError(f"cannot parse all official metrics; inspect {output}")
-    metrics["dataset_preprocessing"] = manifest.get("dataset_preprocessing")
-    _write_json(run_dir / "logs/metrics.json", metrics)
-    with (run_dir / "evaluation/per_class_ap.csv").open("w", newline="", encoding="utf-8") as stream:
+    metrics["dataset_preprocessing"] = dataset_preprocessing
+    _write_json(output_dir / "logs/metrics.json", metrics)
+    with (output_dir / "evaluation/per_class_ap.csv").open("w", newline="", encoding="utf-8") as stream:
         writer = csv.writer(stream)
         writer.writerow(("category_id", "name", "AP_50_95"))
         for item in categories:
             writer.writerow((item["id"], item["name"], metrics["per_class"][item["name"]]))
-    _manifest(run_dir, status="validated", metrics="logs/metrics.json")
     return metrics
 
 

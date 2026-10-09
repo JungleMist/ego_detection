@@ -860,6 +860,193 @@ class Yolo26Tests(unittest.TestCase):
             main()
         self.assertEqual(run.call_args.args, (self.config, None, 4, self.data))
 
+    def test_yolo_sweep_config_inherits_predict_and_rejects_bad_variants(self):
+        from ego_detection.yolo26 import load_inference_sweep
+
+        path = self.root / "sweep.yaml"
+        path.write_text("variants:\n  - name: p640\n    predict: {imgsz: 640}\n"
+                        "  - name: p960\n    predict: {imgsz: 960}\n")
+        variants = load_inference_sweep(path, {"imgsz": 640, "batch": 8,
+                                               "conf": 0.001, "max_det": 100})
+        self.assertEqual([item["predict"]["imgsz"] for item in variants], [640, 960])
+        self.assertEqual(variants[1]["predict"]["conf"], 0.001)
+        self.assertEqual(variants[1]["predict"]["max_det"], 100)
+        path.write_text("variants:\n  - name: repeat\n    predict: {imgsz: 640}\n"
+                        "  - name: repeat\n    predict: {imgsz: 960}\n")
+        with self.assertRaisesRegex(ValueError, "duplicate variant"):
+            load_inference_sweep(path, {"batch": 8})
+        path.write_text("variants:\n  - name: unsafe\n    predict: {device: 1}\n")
+        with self.assertRaisesRegex(ValueError, "runner-owned"):
+            load_inference_sweep(path, {"batch": 8})
+
+    def test_yolo_sweep_cli_passes_paths(self):
+        config, out = self.root / "variants.yaml", self.root / "sweep"
+        with patch.object(sys, "argv", ["ego-detection", "sweep-yolo26", "--run-dir",
+                                      str(self.run), "--sweep-config", str(config),
+                                      "--data-root", str(self.data), "--out-dir", str(out)]), \
+             patch("ego_detection.yolo26.sweep_yolo", return_value={}) as sweep, \
+             patch("builtins.print"):
+            main()
+        sweep.assert_called_once_with(self.run, config, self.data, out)
+
+    def test_yolo_sweep_course_evaluator_writes_isolated_size_metrics(self):
+        from types import SimpleNamespace
+        from ego_detection.experiment import evaluate_prediction_file
+
+        self.prepare()
+        out = self.root / "variant"
+        (out / "logs").mkdir(parents=True)
+        (out / "evaluation").mkdir()
+        (out / "predictions").mkdir()
+        prediction = out / "predictions/val.bbox.json"
+        prediction.write_text(json.dumps([{"image_id": self.ids["val"], "category_id": 7,
+                                           "bbox": [10, 20, 30, 40], "score": 0.9}]))
+        lines = [
+            "Average Precision  (AP) @[ IoU=0.50:0.95 | area=   all | maxDets=100 ] = 0.874",
+            "Average Precision  (AP) @[ IoU=0.50      | area=   all | maxDets=100 ] = 0.977",
+            "Average Precision  (AP) @[ IoU=0.75      | area=   all | maxDets=100 ] = 0.940",
+            "Average Precision  (AP) @[ IoU=0.50:0.95 | area= small | maxDets=100 ] = 0.719",
+            "Average Precision  (AP) @[ IoU=0.50:0.95 | area=medium | maxDets=100 ] = 0.742",
+            "Average Precision  (AP) @[ IoU=0.50:0.95 | area= large | maxDets=100 ] = 0.891",
+            "pillow: 0.8867", "box: 0.8653",
+        ]
+        with patch("ego_detection.experiment.subprocess.run",
+                   return_value=SimpleNamespace(returncode=0, stdout="\n".join(lines), stderr="")):
+            metrics = evaluate_prediction_file(self.data / "val.json", prediction, out)
+        self.assertEqual((metrics["bbox_AP_small"], metrics["bbox_AP_medium"],
+                          metrics["bbox_AP_large"]), (0.719, 0.742, 0.891))
+        self.assertTrue((out / "evaluation/val_metrics.txt").is_file())
+        self.assertEqual(json.loads((out / "logs/metrics.json").read_text())["bbox_AP75"], 0.94)
+        self.assertIn("box", (out / "evaluation/per_class_ap.csv").read_text())
+        self.assertFalse((self.run / "evaluation/val_metrics.txt").exists())
+
+    def test_yolo_sweep_isolates_outputs_and_reuses_local_best(self):
+        from ego_detection.yolo26 import sweep_yolo
+
+        self.prepare()
+        weights = self.run / "ultralytics/weights"
+        weights.mkdir(parents=True)
+        best = weights / "best.pt"
+        best.write_bytes(b"saved best")
+        (self.run / "checkpoints/best.pt").symlink_to(self.root / "missing-server-best.pt")
+        original = {name: (self.run / name).read_bytes() for name in
+                    ("manifest.json", "parameters.json", "predictions/val.bbox.json")
+                    if (self.run / name).is_file()}
+        config = self.root / "sweep.yaml"
+        config.write_text("variants:\n  - name: p640\n    predict: {imgsz: 640}\n"
+                          "  - name: p800\n    predict: {imgsz: 800}\n")
+        out = self.root / "sweep"
+        metric = {"bbox_mAP_50_95": 0.8, "bbox_AP50": 0.9, "bbox_AP75": 0.7,
+                  "bbox_AP_small": 0.6, "bbox_AP_medium": 0.7, "bbox_AP_large": 0.9,
+                  "per_class": {"pillow": 0.8, "box": 0.8}}
+
+        def infer(command, log_path, cwd):
+            self.assertEqual(command[command.index("--checkpoint") + 1], str(best))
+            directory = Path(command[command.index("--output-dir") + 1])
+            self.assertEqual(command[command.index("--data-root") + 1], str(self.data))
+            pred = [{"image_id": self.ids["val"], "category_id": 7,
+                     "bbox": [10, 20, 30, 40], "score": 0.9}]
+            (directory / "predictions/val.bbox.json").write_text(json.dumps(pred))
+            log_path.write_text("mock inference\n")
+
+        with patch("ego_detection.yolo26.check_yolo_environment"), \
+             patch("ego_detection.yolo26._run_logged", side_effect=infer), \
+             patch("ego_detection.yolo26.evaluate_prediction_file", return_value=metric) as evaluate_variant:
+            summary = sweep_yolo(self.run, config, self.data, out)
+        self.assertEqual(summary["status"], "completed")
+        self.assertEqual([item["name"] for item in summary["variants"]], ["p640", "p800"])
+        self.assertEqual(evaluate_variant.call_count, 2)
+        self.assertTrue((out / "summary.csv").is_file())
+        self.assertEqual(json.loads((out / "p800/predict.json").read_text())["conf"], 0.001)
+        self.assertEqual(original, {name: (self.run / name).read_bytes() for name in original})
+        with self.assertRaises(FileExistsError):
+            sweep_yolo(self.run, config, self.data, out)
+        (self.data / "val.json").write_text((self.data / "val.json").read_text() + " ")
+        with self.assertRaisesRegex(ValueError, "fingerprint"):
+            sweep_yolo(self.run, config, self.data, self.root / "new-sweep")
+        self.assertFalse((self.root / "new-sweep").exists())
+
+    def test_yolo_sweep_failure_leaves_source_run_unchanged(self):
+        from ego_detection.yolo26 import sweep_yolo
+
+        self.prepare()
+        weights = self.run / "ultralytics/weights"
+        weights.mkdir(parents=True)
+        (weights / "best.pt").write_bytes(b"saved best")
+        config = self.root / "sweep.yaml"
+        config.write_text("variants:\n  - name: p640\n    predict: {imgsz: 640}\n")
+        before = (self.run / "manifest.json").read_bytes()
+        out = self.root / "failed-sweep"
+        with patch("ego_detection.yolo26.check_yolo_environment"), \
+             patch("ego_detection.yolo26._run_logged", side_effect=RuntimeError("inference failed")):
+            with self.assertRaisesRegex(RuntimeError, "inference failed"):
+                sweep_yolo(self.run, config, self.data, out)
+        self.assertEqual(json.loads((out / "summary.json").read_text())["status"], "failed")
+        self.assertEqual((self.run / "manifest.json").read_bytes(), before)
+
+    def test_yolo_sweep_worker_uses_local_images_with_historical_paths(self):
+        from types import SimpleNamespace
+        from ego_detection.yolo26 import _predict_worker
+
+        self.prepare()
+        params = json.loads((self.run / "parameters.json").read_text())
+        params["dataset_yaml"] = "/missing-training-host/dataset.yaml"
+        out = self.root / "variant"
+        (out / "predictions").mkdir(parents=True)
+        (out / "evaluation").mkdir()
+
+        class EmptyBoxes:
+            def __len__(self):
+                return 0
+
+            def cpu(self):
+                return self
+
+            def tolist(self):
+                return []
+
+        boxes = EmptyBoxes()
+        boxes.xyxy = boxes.cls = boxes.conf = boxes
+
+        class Predictor:
+            names = {0: "pillow", 1: "box"}
+
+            def predict(self, **kwargs):
+                self.assert_not_used = kwargs
+                return iter([SimpleNamespace(path=p, boxes=boxes) for p in kwargs["source"]])
+
+        model = Predictor()
+        with patch.dict(sys.modules, {"ultralytics": SimpleNamespace(YOLO=lambda *a, **k: model)}):
+            _predict_worker(self.run, params, "val", self.root / "best.pt", out,
+                            {"imgsz": 800, "batch": 8}, self.data)
+        self.assertEqual(model.assert_not_used["imgsz"], 800)
+        self.assertEqual(model.assert_not_used["source"],
+                         [str(self.data / f"images/val/{self.ids['val']}.png")])
+        self.assertEqual((out / "predictions/val.bbox.json").read_text().strip(), "[]")
+        self.assertFalse((self.run / "predictions/val.bbox.json").exists())
+
+    def test_yolo_sweep_worker_keeps_framework_settings_in_variant(self):
+        from types import SimpleNamespace
+        from ego_detection.yolo26 import worker_main
+
+        self.prepare()
+        out = self.root / "variant"
+        out.mkdir()
+        predict = out / "predict.json"
+        predict.write_text('{"imgsz": 800, "batch": 8}')
+        args = ["yolo26-worker", "predict", "--run-dir", str(self.run), "--split", "val",
+                "--checkpoint", str(self.root / "best.pt"), "--data-root", str(self.data),
+                "--predict-json", str(predict), "--output-dir", str(out)]
+        with patch.object(sys, "argv", args), patch.dict(os.environ, {}, clear=False), \
+             patch.dict(sys.modules, {"ultralytics": SimpleNamespace(settings=SimpleNamespace(update=lambda _: None))}), \
+             patch("ego_detection.yolo26._predict_worker") as worker:
+            worker_main()
+            self.assertEqual(Path(os.environ["YOLO_CONFIG_DIR"]), out / "ultralytics_settings")
+            self.assertEqual(Path(os.environ["MPLCONFIGDIR"]), out / "matplotlib_cache")
+        self.assertEqual(worker.call_args.args[:4],
+                         (self.run, json.loads((self.run / "parameters.json").read_text()),
+                          "val", self.root / "best.pt"))
+
     def test_yolo_predict_worker_checks_image_coverage(self):
         from types import SimpleNamespace
         from ego_detection.yolo26 import _predict_worker

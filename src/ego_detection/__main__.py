@@ -90,6 +90,11 @@ def main() -> None:
     yolo_inference.add_argument("--run-dir", type=Path, required=True)
     yolo_inference.add_argument("--split", choices=("val", "test"), required=True)
     yolo_inference.add_argument("--checkpoint", type=Path)
+    yolo_sweep = sub.add_parser("sweep-yolo26", help="score multiple validation inference settings")
+    yolo_sweep.add_argument("--run-dir", type=Path, required=True)
+    yolo_sweep.add_argument("--sweep-config", type=Path, required=True)
+    yolo_sweep.add_argument("--data-root", type=Path, default=DATA_ROOT)
+    yolo_sweep.add_argument("--out-dir", type=Path, required=True)
 
     preflight = sub.add_parser("check-training-env", help="verify CUDA, MMDetection, and model ops")
     preflight.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
@@ -175,8 +180,10 @@ def main() -> None:
                          status="completed", started_at=started_at)
         print(f"Device report: {out}")
         print(json.dumps(result, indent=2))
-    elif args.command in {"prepare-yolo26", "run-yolo26", "train-yolo26", "infer-yolo26", "check-yolo26-env"}:
-        from .yolo26 import check_yolo_environment, infer_yolo, prepare_yolo, run_yolo, train_yolo
+    elif args.command in {"prepare-yolo26", "run-yolo26", "train-yolo26", "infer-yolo26",
+                          "sweep-yolo26", "check-yolo26-env"}:
+        from .yolo26 import (check_yolo_environment, infer_yolo, prepare_yolo, run_yolo,
+                             sweep_yolo, train_yolo)
 
         if args.command == "prepare-yolo26":
             run_dir = args.run_dir or new_run_dir(pipeline_name(args.config))
@@ -187,6 +194,9 @@ def main() -> None:
             print(train_yolo(args.run_dir, args.gpus))
         elif args.command == "infer-yolo26":
             print(infer_yolo(args.run_dir, args.split, args.checkpoint))
+        elif args.command == "sweep-yolo26":
+            print(json.dumps(sweep_yolo(args.run_dir, args.sweep_config, args.data_root,
+                                        args.out_dir), indent=2))
         else:
             print(json.dumps(check_yolo_environment(args.gpus), indent=2))
     elif args.command == "prepare":

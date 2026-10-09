@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import hashlib
 import json
 import math
@@ -13,11 +14,13 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
-from .data import dataset_fingerprint
+from .data import dataset_fingerprint, load_coco
 from .experiment import (DATA_ROOT, PROJECT_ROOT, _configure_cublas_workspace,
-                         _manifest, _run_logged, _version, _write_json, environment_text, evaluate)
+                         _manifest, _run_logged, _version, _write_json, environment_text, evaluate,
+                         evaluate_prediction_file)
 from .predictions import validate_predictions, xyxy_to_xywh
 from .runs import invocation, new_run_dir, pipeline_name, timestamp
 from .submission import export_submission, validate_submission
@@ -26,6 +29,10 @@ from .yolo26_data import prepare_yolo_data
 
 DEFAULT_YOLO_CONFIG = PROJECT_ROOT / "configs/baselines/yolo26s_20e.yaml"
 ULTRALYTICS_VERSION = "8.4.165"
+RUNNER_PREDICT_ARGUMENTS = {"model", "data", "device", "project", "name", "exist_ok", "mode",
+                            "task", "source", "save_dir", "resume", "fraction", "classes",
+                            "single_cls", "stream", "save", "save_txt", "save_conf",
+                            "save_crop", "show"}
 
 
 def pretrained_cache_dir() -> Path:
@@ -225,6 +232,125 @@ def _worker_command(run_dir: Path, stage: str, *extra: str) -> list[str]:
     return [sys.executable, "-m", "ego_detection.yolo26", stage, "--run-dir", str(run_dir), *extra]
 
 
+def _best_checkpoint(run_dir: Path) -> Path:
+    """Prefer the run-local weights when an old absolute symlink is broken."""
+    for candidate in (run_dir / "ultralytics/weights/best.pt",
+                      run_dir / "checkpoints/best.pt"):
+        if candidate.is_file():
+            return candidate.resolve()
+    raise FileNotFoundError(f"best.pt is missing from {run_dir}")
+
+
+def load_inference_sweep(path: Path, baseline: dict) -> list[dict]:
+    import yaml
+
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(document, dict) or set(document) != {"variants"} or not isinstance(document["variants"], list) or not document["variants"]:
+        raise ValueError("sweep config requires a nonempty variants list")
+    variants, names = [], set()
+    for entry in document["variants"]:
+        if not isinstance(entry, dict) or set(entry) != {"name", "predict"}:
+            raise ValueError("each variant requires name and predict")
+        name, override = entry["name"], entry["predict"]
+        if not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]*", name):
+            raise ValueError(f"invalid variant name: {name}")
+        if name in names:
+            raise ValueError(f"duplicate variant name: {name}")
+        if not isinstance(override, dict) or not override:
+            raise ValueError(f"variant {name} predict must be a nonempty mapping")
+        forbidden = set(override) & RUNNER_PREDICT_ARGUMENTS
+        if forbidden:
+            raise ValueError(f"variant {name} contains runner-owned arguments: {sorted(forbidden)}")
+        effective = {**baseline, **override}
+        batch = effective.get("batch", 16)
+        if type(batch) is not int or batch < 1:
+            raise ValueError(f"variant {name} predict.batch must be a positive integer")
+        if "imgsz" in effective and (type(effective["imgsz"]) is not int or effective["imgsz"] < 1):
+            raise ValueError(f"variant {name} predict.imgsz must be a positive integer")
+        names.add(name)
+        variants.append({"name": name, "predict": effective})
+    return variants
+
+
+def sweep_yolo(run_dir: Path, sweep_config: Path, data_root: Path, out_dir: Path) -> dict:
+    """Evaluate named inference settings against one immutable trained YOLO run."""
+    import yaml
+
+    run_dir, data_root, out_dir = run_dir.resolve(), data_root.resolve(), out_dir.resolve()
+    params = _parameters(run_dir)
+    variants = load_inference_sweep(sweep_config, params["predict"])
+    if out_dir.exists():
+        raise FileExistsError(f"sweep output already exists: {out_dir}")
+    if out_dir == run_dir or out_dir in run_dir.parents:
+        raise ValueError("sweep output must not contain the source run")
+    metadata = data_root / "val.json"
+    expected = json.loads((run_dir / "dataset_fingerprint.json").read_text(encoding="utf-8"))["val.json"]
+    observed = hashlib.sha256(metadata.read_bytes()).hexdigest()
+    if observed != expected:
+        raise ValueError("validation metadata fingerprint differs from the trained run")
+    val_data = load_coco(metadata)
+    if val_data.get("info", {}).get("preprocessing") != params.get("dataset_preprocessing"):
+        raise ValueError("validation dataset preprocessing differs from the trained run")
+    names = yaml.safe_load((run_dir / "derived_data/dataset.yaml").read_text(encoding="utf-8"))["names"]
+    mapping = json.loads((run_dir / "category_mapping.json").read_text(encoding="utf-8"))["to_dataset"]
+    by_id = {item["id"]: item["name"] for item in val_data["categories"]}
+    if [by_id[mapping[str(index)]] for index in range(len(names))] != names:
+        raise ValueError("validation category names/order differ from the trained run")
+    checkpoint = _best_checkpoint(run_dir)
+    checkpoint_sha = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+    check_yolo_environment(1)
+    out_dir.mkdir(parents=True)
+    summary = {"source_run": str(run_dir), "checkpoint": str(checkpoint),
+               "checkpoint_sha256": checkpoint_sha, "val_sha256": observed,
+               "sweep_config": str(sweep_config.resolve()), "variants": [], "status": "running"}
+    _write_json(out_dir / "summary.json", summary)
+    try:
+        for variant in variants:
+            variant_dir = out_dir / variant["name"]
+            for folder in ("logs", "predictions", "evaluation"):
+                (variant_dir / folder).mkdir(parents=True, exist_ok=True)
+            _write_json(variant_dir / "predict.json", variant["predict"])
+            command = _worker_command(run_dir, "predict", "--split", "val", "--checkpoint",
+                                      str(checkpoint), "--data-root", str(data_root),
+                                      "--predict-json", str(variant_dir / "predict.json"),
+                                      "--output-dir", str(variant_dir))
+            started = time.monotonic()
+            _run_logged(command, variant_dir / "logs/infer_val.log", cwd=run_dir)
+            inference_seconds = time.monotonic() - started
+            prediction = variant_dir / "predictions/val.bbox.json"
+            validation = validate_predictions(metadata, prediction)
+            _write_json(variant_dir / "evaluation/val_prediction_validation.json", validation)
+            if not validation["ok"]:
+                raise ValueError(f"invalid {variant['name']} predictions: {validation['errors'][:5]}")
+            metrics = evaluate_prediction_file(metadata, prediction, variant_dir,
+                                               params.get("dataset_preprocessing"), validation)
+            size_keys = ("bbox_AP_small", "bbox_AP_medium", "bbox_AP_large")
+            if any(metrics[key] is None for key in size_keys):
+                raise ValueError(f"course evaluator omitted size AP for {variant['name']}")
+            record = {"name": variant["name"], "predict": variant["predict"],
+                      "inference_seconds": inference_seconds, "metrics": metrics,
+                      "prediction": str(prediction)}
+            summary["variants"].append(record)
+            _write_json(out_dir / "summary.json", summary)
+        with (out_dir / "summary.csv").open("w", newline="", encoding="utf-8") as stream:
+            writer = csv.writer(stream)
+            writer.writerow(("name", "imgsz", "mAP", "AP50", "AP75", "AP_S", "AP_M", "AP_L",
+                             "inference_seconds"))
+            for row in summary["variants"]:
+                metric = row["metrics"]
+                writer.writerow((row["name"], row["predict"].get("imgsz"),
+                                 metric["bbox_mAP_50_95"], metric["bbox_AP50"], metric["bbox_AP75"],
+                                 metric["bbox_AP_small"], metric["bbox_AP_medium"],
+                                 metric["bbox_AP_large"], row["inference_seconds"]))
+        summary["status"] = "completed"
+        _write_json(out_dir / "summary.json", summary)
+        return summary
+    except Exception as exc:
+        summary["status"], summary["error"] = "failed", str(exc)
+        _write_json(out_dir / "summary.json", summary)
+        raise
+
+
 def train_yolo(run_dir: Path, num_gpus: int) -> Path:
     run_dir = run_dir.resolve()
     params = _parameters(run_dir)
@@ -361,28 +487,45 @@ def _train_worker(run_dir: Path, params: dict) -> None:
                 project=str(run_dir), name="ultralytics", exist_ok=True)
 
 
-def _predict_worker(run_dir: Path, params: dict, split: str, checkpoint: Path) -> None:
+def _predict_worker(run_dir: Path, params: dict, split: str, checkpoint: Path,
+                    output_dir: Path | None = None, predict: dict | None = None,
+                    data_root: Path | None = None) -> None:
     import yaml
     from ultralytics import YOLO
 
     mapping = json.loads((run_dir / "category_mapping.json").read_text(encoding="utf-8"))
     to_dataset = {int(key): value for key, value in mapping["to_dataset"].items()}
-    image_map = json.loads((run_dir / "image_map.json").read_text(encoding="utf-8"))
-    paths = [key for key, value in image_map.items() if value["split"] == split]
+    if data_root is None:
+        image_map = json.loads((run_dir / "image_map.json").read_text(encoding="utf-8"))
+        paths = [key for key, value in image_map.items() if value["split"] == split]
+    else:
+        images_root = (data_root / "images").resolve()
+        metadata = load_coco(data_root / f"{split}.json")
+        image_map = {}
+        paths = []
+        for item in metadata["images"]:
+            path = (images_root / item["file_name"]).resolve()
+            if images_root not in path.parents or not path.is_file() or str(path) in image_map:
+                raise ValueError(f"invalid or missing validation image: {path}")
+            key = str(path)
+            image_map[key] = {"image_id": item["id"], "split": split}
+            paths.append(key)
     model = YOLO(str(checkpoint), task="detect")
-    names = yaml.safe_load(Path(params["dataset_yaml"]).read_text(encoding="utf-8"))["names"]
+    names = yaml.safe_load((run_dir / "derived_data/dataset.yaml").read_text(encoding="utf-8"))["names"]
     checkpoint_names = model.names
     if isinstance(checkpoint_names, list):
         checkpoint_names = dict(enumerate(checkpoint_names))
     if checkpoint_names != dict(enumerate(names)):
         raise ValueError("checkpoint class names/order differ from the prepared dataset")
-    batch = params["predict"].get("batch", 16)
+    predict = params["predict"] if predict is None else predict
+    output_dir = run_dir if output_dir is None else output_dir
+    batch = predict.get("batch", 16)
     output, seen = [], set()
     raw_detections = 0
     # Bounded chunks avoid loading all 2,000 images into memory at once.
     for start in range(0, len(paths), batch):
         chunk = paths[start:start + batch]
-        for result in model.predict(source=chunk, device=0, stream=True, save=False, **params["predict"]):
+        for result in model.predict(source=chunk, device=0, stream=True, save=False, **predict):
             path = str(Path(result.path).absolute())
             if path not in image_map or path not in chunk or path in seen:
                 raise ValueError(f"unexpected or duplicate prediction image path: {path}")
@@ -391,12 +534,12 @@ def _predict_worker(run_dir: Path, params: dict, split: str, checkpoint: Path) -
             output.extend(result_predictions(result, image_map[path]["image_id"], to_dataset))
     if seen != set(paths):
         raise ValueError("Ultralytics did not return a result for every split image")
-    (run_dir / f"predictions/{split}.bbox.json").write_text(
+    (output_dir / f"predictions/{split}.bbox.json").write_text(
         json.dumps(output, allow_nan=False) + "\n", encoding="utf-8")
-    _write_json(run_dir / f"evaluation/{split}_inference_summary.json", {
+    _write_json(output_dir / f"evaluation/{split}_inference_summary.json", {
         "images": len(seen), "raw_detections": raw_detections, "detections": len(output),
         "dropped_degenerate_or_exact_duplicate_boxes": raw_detections - len(output),
-        "checkpoint": str(checkpoint), "predict": params["predict"]})
+        "checkpoint": str(checkpoint), "predict": predict})
 
 
 def worker_main() -> None:
@@ -405,21 +548,26 @@ def worker_main() -> None:
     parser.add_argument("--run-dir", type=Path, required=True)
     parser.add_argument("--split", choices=("val", "test"))
     parser.add_argument("--checkpoint", type=Path)
+    parser.add_argument("--data-root", type=Path)
+    parser.add_argument("--predict-json", type=Path)
+    parser.add_argument("--output-dir", type=Path)
     args = parser.parse_args()
     run_dir = args.run_dir.resolve()
     params = _parameters(run_dir)
-    settings_dir = run_dir / "ultralytics_settings"
+    worker_dir = args.output_dir.resolve() if args.output_dir else run_dir
+    settings_dir = worker_dir / "ultralytics_settings"
     settings_dir.mkdir(exist_ok=True)
     os.environ["YOLO_CONFIG_DIR"] = str(settings_dir)
-    matplotlib_dir = run_dir / "matplotlib_cache"
+    matplotlib_dir = worker_dir / "matplotlib_cache"
     matplotlib_dir.mkdir(exist_ok=True)
     os.environ["MPLCONFIGDIR"] = str(matplotlib_dir)
     _configure_cublas_workspace()
     from ultralytics import settings
 
-    settings.update({"datasets_dir": str(run_dir / "derived_data"),
+    settings.update({"datasets_dir": str(worker_dir if args.output_dir else
+                                        run_dir / "derived_data"),
                      "weights_dir": str(pretrained_cache_dir()),
-                     "runs_dir": str(run_dir), "sync": False,
+                     "runs_dir": str(worker_dir), "sync": False,
                      **{name: False for name in ("clearml", "comet", "dvc", "mlflow",
                                                 "raytune", "tensorboard", "wandb")}})
     if args.stage == "train":
@@ -427,7 +575,9 @@ def worker_main() -> None:
     else:
         if args.split is None or args.checkpoint is None:
             parser.error("predict requires --split and --checkpoint")
-        _predict_worker(run_dir, params, args.split, args.checkpoint)
+        predict = json.loads(args.predict_json.read_text(encoding="utf-8")) if args.predict_json else None
+        _predict_worker(run_dir, params, args.split, args.checkpoint, args.output_dir, predict,
+                        args.data_root)
 
 
 if __name__ == "__main__":
