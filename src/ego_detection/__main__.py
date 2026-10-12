@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from pathlib import Path
 
 from .data import validate_dataset
@@ -36,6 +37,36 @@ def _record_artifact(path: Path, run_dir: Path | None, *, pipeline: str,
     write_record(parent, pipeline=pipeline, parameters=parameters,
                  outputs={"artifact": str(path)}, status=status,
                  started_at=started_at, error=error, record_path=record_path)
+
+
+def _predict_overrides(arguments: list[str]) -> dict:
+    """Parse typed --predict.KEY=VALUE arguments for infer-yolo26."""
+    import yaml
+
+    overrides = {}
+    index = 0
+    while index < len(arguments):
+        argument = arguments[index]
+        option, separator, value = argument.partition("=")
+        match = re.fullmatch(r"--predict\.([a-z][a-z0-9_]*)", option)
+        if match is None:
+            raise ValueError(f"unrecognized argument: {argument}")
+        key = match.group(1)
+        if key in overrides:
+            raise ValueError(f"duplicate prediction override: {key}")
+        if not separator:
+            index += 1
+            if index == len(arguments) or arguments[index].startswith("--"):
+                raise ValueError(f"missing value for {option}")
+            value = arguments[index]
+        if not value:
+            raise ValueError(f"missing value for {option}")
+        try:
+            overrides[key] = yaml.safe_load(value)
+        except yaml.YAMLError as exc:
+            raise ValueError(f"invalid value for {option}: {value}") from exc
+        index += 1
+    return overrides
 
 
 def main() -> None:
@@ -86,7 +117,9 @@ def main() -> None:
     yolo_training = sub.add_parser("train-yolo26")
     yolo_training.add_argument("--run-dir", type=Path, required=True)
     yolo_training.add_argument("--gpus", type=int, default=1)
-    yolo_inference = sub.add_parser("infer-yolo26")
+    yolo_inference = sub.add_parser(
+        "infer-yolo26", epilog="Override saved prediction settings with --predict.KEY=VALUE "
+        "(for example, --predict.imgsz=1280).")
     yolo_inference.add_argument("--run-dir", type=Path, required=True)
     yolo_inference.add_argument("--split", choices=("val", "test"), required=True)
     yolo_inference.add_argument("--checkpoint", type=Path)
@@ -127,7 +160,13 @@ def main() -> None:
     submission_check.add_argument("--csv", type=Path, required=True)
 
     sub.add_parser("environment")
-    args = parser.parse_args()
+    args, extra = parser.parse_known_args()
+    if extra and args.command != "infer-yolo26":
+        parser.error(f"unrecognized arguments: {' '.join(extra)}")
+    try:
+        predict_overrides = _predict_overrides(extra) if extra else {}
+    except ValueError as exc:
+        parser.error(str(exc))
     if args.command == "check-data":
         started_at = timestamp()
         out, run_dir = _artifact_path(args.out, "check_data", "data_validation.json")
@@ -193,7 +232,10 @@ def main() -> None:
         elif args.command == "train-yolo26":
             print(train_yolo(args.run_dir, args.gpus))
         elif args.command == "infer-yolo26":
-            print(infer_yolo(args.run_dir, args.split, args.checkpoint))
+            if predict_overrides:
+                print(infer_yolo(args.run_dir, args.split, args.checkpoint, predict_overrides))
+            else:
+                print(infer_yolo(args.run_dir, args.split, args.checkpoint))
         elif args.command == "sweep-yolo26":
             print(json.dumps(sweep_yolo(args.run_dir, args.sweep_config, args.data_root,
                                         args.out_dir), indent=2))

@@ -824,6 +824,37 @@ class Yolo26Tests(unittest.TestCase):
         manifest = json.loads((self.run / "manifest.json").read_text())
         self.assertEqual(manifest["status"], "val_predicted")
 
+    def test_yolo_infer_override_preserves_saved_parameters_and_records_effective_predict(self):
+        from ego_detection.yolo26 import infer_yolo
+
+        self.prepare()
+        checkpoint = self.run / "checkpoints/best.pt"
+        checkpoint.write_bytes(b"best")
+        original = (self.run / "parameters.json").read_bytes()
+
+        def infer_command(command, log_path, cwd):
+            self.assertEqual(command[command.index("--split") + 1], "test")
+            predict_path = Path(command[command.index("--predict-json") + 1])
+            predict = json.loads(predict_path.read_text())
+            self.assertEqual(predict["imgsz"], 1280)
+            self.assertEqual(predict["conf"], 0.05)
+            self.assertEqual(predict["batch"], 64)
+            (self.run / "predictions/test.bbox.json").write_text("[]")
+
+        with patch("ego_detection.yolo26.check_yolo_environment"), \
+             patch("ego_detection.yolo26._run_logged", side_effect=infer_command):
+            infer_yolo(self.run, "test", predict_overrides={"imgsz": 1280, "conf": 0.05})
+        self.assertEqual((self.run / "parameters.json").read_bytes(), original)
+        manifest = json.loads((self.run / "manifest.json").read_text())
+        self.assertEqual(manifest["infer_test_predict"]["imgsz"], 1280)
+        self.assertIn("--predict-json", manifest["infer_test_command"])
+        with patch("ego_detection.yolo26.check_yolo_environment") as check:
+            with self.assertRaisesRegex(ValueError, "runner-owned"):
+                infer_yolo(self.run, "test", predict_overrides={"device": 1})
+            with self.assertRaisesRegex(ValueError, "positive integer"):
+                infer_yolo(self.run, "test", predict_overrides={"imgsz": 0})
+            check.assert_not_called()
+
     def test_yolo_pipeline_exports_real_submission_and_records_failure(self):
         from ego_detection.yolo26 import run_yolo
 
@@ -859,6 +890,20 @@ class Yolo26Tests(unittest.TestCase):
              patch("ego_detection.yolo26.run_yolo", return_value={}) as run, patch("builtins.print"):
             main()
         self.assertEqual(run.call_args.args, (self.config, None, 4, self.data))
+
+    def test_yolo_infer_cli_parses_prediction_overrides(self):
+        with patch.object(sys, "argv", ["ego-detection", "infer-yolo26", "--run-dir",
+                                      str(self.run), "--split", "test", "--predict.imgsz=1280",
+                                      "--predict.conf", "0.05"]), \
+             patch("ego_detection.yolo26.infer_yolo", return_value=self.run / "predictions/test.bbox.json") as infer, \
+             patch("builtins.print"):
+            main()
+        infer.assert_called_once_with(self.run, "test", None, {"imgsz": 1280, "conf": 0.05})
+        with patch.object(sys, "argv", ["ego-detection", "infer-yolo26", "--run-dir",
+                                      str(self.run), "--split", "test", "--predict.imgsz=640",
+                                      "--predict.imgsz=1280"]), \
+             self.assertRaises(SystemExit):
+            main()
 
     def test_yolo_sweep_config_inherits_predict_and_rejects_bad_variants(self):
         from ego_detection.yolo26 import load_inference_sweep

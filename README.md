@@ -241,8 +241,21 @@ uv run --locked --no-sync python -m ego_detection export-submission \
 by default; `--checkpoint` can override it. Checkpoint class names and their
 order must match the prepared dataset. Best selection uses Ultralytics
 validation fitness on cleaned YOLO labels, not the course evaluator.
-Predictions are converted to original COCO category IDs and pixel `xywh`,
-with `conf=0.001` and `max_det=100`. Final reported AP uses the supplied
+`infer-yolo26` also accepts repeated `--predict.KEY=VALUE` options, for example:
+
+```bash
+CUDA_VISIBLE_DEVICES=0 uv run --locked --no-sync python -m ego_detection \
+  infer-yolo26 --run-dir "$RUN_DIR" --split test \
+  --predict.imgsz=1280 --predict.conf=0.01
+```
+
+These values override only the saved `predict` settings for this invocation;
+`parameters.json` remains unchanged. The effective settings are recorded in
+`manifest.json`, the split's inference summary, and a content-named JSON file
+under `evaluation/`. As with ordinary inference, this command replaces the
+split's existing prediction file and log in the run directory.
+Predictions are converted to original COCO category IDs and pixel `xywh`.
+The provided configs default to `conf=0.001` and `max_det=100`. Final reported AP uses the supplied
 `resource/eval.py` and the original validation COCO annotations, including
 their original boundary boxes. `training_summary.json` points to native
 metrics and resolved training arguments and records optimizer log lines.

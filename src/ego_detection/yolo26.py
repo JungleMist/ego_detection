@@ -272,6 +272,24 @@ def load_inference_sweep(path: Path, baseline: dict) -> list[dict]:
     return variants
 
 
+def _effective_predict(baseline: dict, overrides: dict) -> dict:
+    forbidden = set(overrides) & RUNNER_PREDICT_ARGUMENTS
+    if forbidden:
+        raise ValueError(f"prediction overrides contain runner-owned arguments: {sorted(forbidden)}")
+    effective = {**baseline, **overrides}
+    for key in ("batch", "imgsz", "max_det"):
+        if key in effective and (type(effective[key]) is not int or effective[key] < 1):
+            raise ValueError(f"predict.{key} must be a positive integer")
+    if "conf" in effective and (type(effective["conf"]) not in (int, float) or
+                                not 0 <= effective["conf"] <= 1):
+        raise ValueError("predict.conf must be between 0 and 1")
+    try:
+        json.dumps(effective, allow_nan=False)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("prediction overrides must be JSON values") from exc
+    return effective
+
+
 def sweep_yolo(run_dir: Path, sweep_config: Path, data_root: Path, out_dir: Path) -> dict:
     """Evaluate named inference settings against one immutable trained YOLO run."""
     import yaml
@@ -414,18 +432,31 @@ def result_predictions(result, image_id: int, to_dataset: dict[int, int]) -> lis
     return output
 
 
-def infer_yolo(run_dir: Path, split: str, checkpoint: Path | None = None) -> Path:
+def infer_yolo(run_dir: Path, split: str, checkpoint: Path | None = None,
+               predict_overrides: dict | None = None) -> Path:
     if split not in ("val", "test"):
         raise ValueError("split must be val or test")
     run_dir = run_dir.resolve()
     params = _parameters(run_dir)
+    effective_predict = _effective_predict(params["predict"], predict_overrides or {})
     check_yolo_environment(1)
     checkpoint = checkpoint.resolve() if checkpoint else run_dir / "checkpoints/best.pt"
     if not checkpoint.is_file():
         raise FileNotFoundError(checkpoint)
     command = _worker_command(run_dir, "predict", "--split", split, "--checkpoint", str(checkpoint))
+    if predict_overrides:
+        content = json.dumps(effective_predict, sort_keys=True, allow_nan=False)
+        digest = hashlib.sha256(content.encode("utf-8")).hexdigest()[:12]
+        predict_path = run_dir / "evaluation" / f"predict_{digest}.json"
+        if predict_path.exists():
+            if json.loads(predict_path.read_text(encoding="utf-8")) != effective_predict:
+                raise ValueError(f"saved prediction settings differ: {predict_path}")
+        else:
+            _write_json(predict_path, effective_predict)
+        command.extend(("--predict-json", str(predict_path)))
     _manifest(run_dir, status=f"inferring_{split}", **{f"infer_{split}_command": shlex.join(command),
-                                                     f"infer_{split}_checkpoint": str(checkpoint)})
+                                                     f"infer_{split}_checkpoint": str(checkpoint),
+                                                     f"infer_{split}_predict": effective_predict})
     try:
         _run_logged(command, run_dir / f"logs/infer_{split}.log", cwd=run_dir)
         output = run_dir / f"predictions/{split}.bbox.json"
