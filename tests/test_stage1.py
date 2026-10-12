@@ -65,6 +65,19 @@ class ConfigLayoutTests(unittest.TestCase):
                 expected = {**base, "train": {**base["train"], "nbs": nbs}}
                 self.assertEqual(actual, expected)
 
+    def test_yolo_data_enhancement_configs_inherit_baseline(self):
+        from ego_detection.yolo26 import load_config
+
+        root = Path(__file__).resolve().parents[1] / "configs/experiments"
+        base = load_config(root / "yolo26/yolo26x_80e_960p_p2.yaml")
+        for suffix, parameter, value in (("mosaic_05", "mosaic", 0.5),
+                                         ("scale_03", "scale", 0.3)):
+            path = root / f"data_enhance/yolo26x_80e_960p_p2_{suffix}.yaml"
+            with self.subTest(config=path.name):
+                actual = load_config(path)
+                expected = {**base, "train": {**base["train"], parameter: value}}
+                self.assertEqual(actual, expected)
+
     def test_yolo_config_base_cycle_is_rejected(self):
         from ego_detection.yolo26 import load_config
 
