@@ -47,11 +47,32 @@ class ConfigLayoutTests(unittest.TestCase):
         self.assertEqual({path.name for path in (root / "baseline").glob("*.yaml")}, expected)
         for path in root.rglob("*.yaml"):
             raw = yaml.safe_load(path.read_text())
-            if not isinstance(raw, dict) or "train" not in raw:
+            if not isinstance(raw, dict) or not ({"train", "base"} & raw.keys()):
                 continue
             with self.subTest(config=str(path.relative_to(root))):
                 config = load_config(path)
                 self.assertTrue(Path(config["architecture"]).is_file())
+
+    def test_yolo_batch_size_configs_inherit_musgd(self):
+        from ego_detection.yolo26 import load_config
+
+        root = Path(__file__).resolve().parents[1] / "configs/experiments"
+        base = load_config(root / "yolo26/yolo26x_80e_960p_p2_musgd.yaml")
+        for nbs in (128, 256):
+            path = root / f"batch_size/yolo26x_80e_960p_p2_musgd_nbs{nbs}.yaml"
+            with self.subTest(nbs=nbs):
+                actual = load_config(path)
+                expected = {**base, "train": {**base["train"], "nbs": nbs}}
+                self.assertEqual(actual, expected)
+
+    def test_yolo_config_base_cycle_is_rejected(self):
+        from ego_detection.yolo26 import load_config
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "cycle.yaml"
+            path.write_text("base: cycle.yaml\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "circular YOLO config base reference"):
+                load_config(path)
 
 
 @unittest.skipUnless(importlib.util.find_spec("mmengine"), "MMEngine is Linux-only in the root environment")

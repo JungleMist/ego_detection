@@ -64,10 +64,37 @@ def cached_pretrained_checkpoint(model_name: str) -> Path:
     return checkpoint
 
 
+def _load_config_document(path: Path, ancestors: frozenset[Path] = frozenset()) -> dict:
+    import yaml
+
+    path = path.resolve()
+    if path in ancestors:
+        raise ValueError(f"circular YOLO config base reference: {path}")
+    config = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(config, dict):
+        raise ValueError("YOLO config must be a mapping")
+    base = config.pop("base", None)
+    for key in ("model", "architecture"):
+        value = config.get(key)
+        if isinstance(value, str) and (key != "model" or not re.fullmatch(r"yolo26[nslmx]\.pt", value)):
+            config[key] = str((path.parent / value).resolve())
+    if base is None:
+        return config
+    if not isinstance(base, str) or not base:
+        raise ValueError("YOLO config base must be a nonempty path")
+    inherited = _load_config_document(path.parent / base, ancestors | {path})
+    for key, value in config.items():
+        if key in {"train", "predict"} and isinstance(value, dict) and isinstance(inherited.get(key), dict):
+            inherited[key] = {**inherited[key], **value}
+        else:
+            inherited[key] = value
+    return inherited
+
+
 def load_config(path: Path) -> dict:
     import yaml
 
-    config = yaml.safe_load(path.read_text(encoding="utf-8"))
+    config = _load_config_document(path)
     required = {"model", "per_gpu_batch_size", "train", "predict"}
     if not isinstance(config, dict) or not required <= set(config) or set(config) - required - {"architecture"}:
         raise ValueError("YOLO config requires model, per_gpu_batch_size, train, and predict")
