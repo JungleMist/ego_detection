@@ -43,7 +43,9 @@ ego_detection/
 ├── pyproject.toml                   # Project metadata and core dependencies
 ├── uv.lock                          # uv dependency lock
 ├── configs/
-│   └── baselines/                  # Faster R-CNN and Deformable DETR overlays
+│   ├── baseline/                   # Basic detectors and shared definitions
+│   │   └── _base_/                 # Shared P2 architecture and augmentation
+│   └── experiments/                # Model variants, sweeps, data enhancement
 ├── docs/
 │   ├── AIAA4220_P2_Stage1_Baseline.md   # Stage 1 engineering plan
 │   ├── AIAA_4220_Project_2_Grading_Rubric.docx
@@ -152,7 +154,7 @@ On an already provisioned Linux root environment, install the added packages
 with `uv sync --locked`; first-time shared CUDA setup still uses the script
 above. The older `environments/cu128` lock does not include Ultralytics.
 
-The default `configs/baselines/yolo26s_20e.yaml` uses COCO-pretrained YOLO26s,
+The default `configs/baseline/yolo26s_20e.yaml` uses COCO-pretrained YOLO26s,
 20 epochs, input size 640, seed 3407, and **16 images per GPU**. The global
 batch is `16 * --gpus`. Training uses Ultralytics' optimizer selection,
 augmentation and scheduling, with three warmup epochs and mosaic disabled
@@ -166,11 +168,11 @@ creates its own timestamped pipeline output directory:
 ```bash
 # Select one model per run; --gpus controls the GPU count.
 CUDA_VISIBLE_DEVICES=0,1,2,3 bash scripts/run_yolo26.sh \
-  --config configs/baselines/yolo26m_20e.yaml --gpus 4
+  --config configs/baseline/yolo26m_20e.yaml --gpus 4
 CUDA_VISIBLE_DEVICES=0,1,2,3 bash scripts/run_yolo26.sh \
-  --config configs/baselines/yolo26l_20e.yaml --gpus 4
+  --config configs/baseline/yolo26l_20e.yaml --gpus 4
 CUDA_VISIBLE_DEVICES=0,1,2,3 bash scripts/run_yolo26.sh \
-  --config configs/baselines/yolo26x_20e.yaml --gpus 4
+  --config configs/baseline/yolo26x_20e.yaml --gpus 4
 ```
 
 The default entry point still selects YOLO26s. For a different batch size,
@@ -195,7 +197,7 @@ CUDA_VISIBLE_DEVICES=0,1,2,3 uv run --locked --no-sync python -m ego_detection \
 CUDA_VISIBLE_DEVICES=0,1,2,3 bash scripts/run_yolo26.sh --gpus 4
 
 # Alternative model/training settings belong in a separate YAML config.
-bash scripts/run_yolo26.sh --config configs/baselines/yolo26s_20e.yaml \
+bash scripts/run_yolo26.sh --config configs/baseline/yolo26s_20e.yaml \
   --gpus 1 --data-root resource/data
 ```
 
@@ -272,7 +274,7 @@ saved run artifacts:
 RUN_DIR=outputs/20260929/yolo26x_50e/202609291350
 CUDA_VISIBLE_DEVICES=0 uv run --locked --no-sync python -m ego_detection \
   sweep-yolo26 --run-dir "$RUN_DIR" \
-  --sweep-config configs/baselines/yolo26x_202609291350_inference_scales.yaml \
+  --sweep-config configs/experiments/yolo26/yolo26x_inference_scales_640_800_960.yaml \
   --data-root resource/data \
   --out-dir "$RUN_DIR/inference_sweeps/scale_640_800_960"
 ```
@@ -356,8 +358,8 @@ HTML gallery visually before starting a full training run.
 
 ## Shared MMDetection training augmentation
 
-All seven Python detector configs in `configs/baselines/` inherit
-`configs/_base_/yolo26_augmentation.py` through the Faster R-CNN R50 or
+Both Python baseline configs and five experiment variants inherit
+`configs/baseline/_base_/yolo26_augmentation.py` through the Faster R-CNN R50 or
 Deformable DETR R50 config. This replaces their training pipeline with
 640 x 640 inputs, cached Mosaic (probability 1.0), centered scale changes
 (0.5–1.5), translation (0.1), HSV gains (0.015/0.7/0.4), and horizontal
@@ -391,7 +393,7 @@ uv run --no-sync python -m ego_detection preprocess-images \
   --brightness 1.0 --contrast 1.0 --saturation 1.0
 
 uv run --no-sync python -m ego_detection run-baseline \
-  --config configs/baselines/faster_rcnn_r50_fpn_giou_20e.py \
+  --config configs/baseline/faster_rcnn_r50_fpn_giou_20e.py \
   --data-root outputs/processed_images --gpus 4
 ```
 
@@ -428,10 +430,10 @@ manifest and environment record.
 
 ```bash
 CUDA_VISIBLE_DEVICES=0,1,2,3 uv run --locked --no-sync python -m ego_detection run-baseline \
-  --config configs/baselines/faster_rcnn_r50_fpn_giou_20e.py --gpus 4
+  --config configs/baseline/faster_rcnn_r50_fpn_giou_20e.py --gpus 4
 
 CUDA_VISIBLE_DEVICES=0,1,2,3 uv run --locked --no-sync python -m ego_detection run-baseline \
-  --config configs/baselines/deformable_detr_r50.py --gpus 4
+  --config configs/baseline/deformable_detr_r50.py --gpus 4
 ```
 
 The root project installs `src/ego_detection` in editable mode. The runner uses
@@ -441,7 +443,7 @@ After environment setup, the helper uses the root `.venv` by default:
 
 ```bash
 CUDA_VISIBLE_DEVICES=0,1,2,3 bash scripts/run_baseline.sh \
-  configs/baselines/faster_rcnn_r50_fpn_giou_20e.py 4
+  configs/baseline/faster_rcnn_r50_fpn_giou_20e.py 4
 ```
 
 An explicit run directory is accepted as the third argument. `EGO_PYTHON`
@@ -495,7 +497,7 @@ For a staged run, use `prepare`, `train`, `infer --split val`, `evaluate`, and
 `infer --split test` via `uv run --no-sync python -m ego_detection --help`.
 The supplied Faster R-CNN config has an 80-class head; preparation sets the
 head size and class names from `train.json`, then verifies all split mappings.
-The same entry point accepts `configs/baselines/deformable_detr_r50.py`; each
+The same entry point accepts `configs/baseline/deformable_detr_r50.py`; each
 overlay declares its class-head path, so the training wrapper stays unchanged.
 Training uses the course MMDetection training script. Validation metrics come
 from the course `resource/eval.py`, not an estimated value.

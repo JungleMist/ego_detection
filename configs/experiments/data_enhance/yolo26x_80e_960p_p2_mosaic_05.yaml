@@ -1,5 +1,6 @@
+# Single-variable ablation against configs/experiments/yolo26/yolo26x_80e_960p_p2.yaml.
 model: yolo26x.pt
-architecture: yolo26-p2.yaml
+architecture: ../../baseline/_base_/yolo26-p2.yaml
 per_gpu_batch_size: 4
 train:
   epochs: 80
@@ -11,6 +12,7 @@ train:
   patience: 0
   optimizer: auto
   warmup_epochs: 3
+  mosaic: 0.5
   close_mosaic: 5
   cache: false
   val: true

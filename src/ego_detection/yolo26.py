@@ -27,7 +27,7 @@ from .submission import export_submission, validate_submission
 from .yolo26_data import prepare_yolo_data
 
 
-DEFAULT_YOLO_CONFIG = PROJECT_ROOT / "configs/baselines/yolo26s_20e.yaml"
+DEFAULT_YOLO_CONFIG = PROJECT_ROOT / "configs/baseline/yolo26s_20e.yaml"
 ULTRALYTICS_VERSION = "8.4.165"
 RUNNER_PREDICT_ARGUMENTS = {"model", "data", "device", "project", "name", "exist_ok", "mode",
                             "task", "source", "save_dir", "resume", "fraction", "classes",

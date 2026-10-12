@@ -25,7 +25,7 @@ from .submission import export_submission
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 COURSE_ROOT = PROJECT_ROOT / "resource"
 DATA_ROOT = COURSE_ROOT / "data"
-DEFAULT_CONFIG = PROJECT_ROOT / "configs/baselines/faster_rcnn_r50_fpn_giou_20e.py"
+DEFAULT_CONFIG = PROJECT_ROOT / "configs/baseline/faster_rcnn_r50_fpn_giou_20e.py"
 VALID_CUBLAS_WORKSPACE_CONFIGS = {":4096:8", ":16:8"}
 CHECKPOINT_LOAD_ENV = "TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD"
 

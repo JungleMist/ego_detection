@@ -306,14 +306,18 @@ egoobject-project/
 │   └── README.md
 │
 ├── configs/
-│   ├── baselines/
+│   ├── baseline/
 │   │   ├── faster_rcnn_r50_fpn_giou_20e.py
-│   │   └── deformable_detr_r50.py
+│   │   ├── deformable_detr_r50.py
+│   │   ├── yolo26s_20e.yaml / yolo26m_20e.yaml
+│   │   ├── yolo26l_20e.yaml / yolo26x_20e.yaml
+│   │   └── _base_/
 │   │
 │   └── experiments/
-│       ├── exp001_frcnn_seed3407.py
-│       ├── exp002_frcnn_highres.py
-│       └── ...
+│       ├── faster_rcnn/
+│       ├── deformable_detr/
+│       ├── yolo26/
+│       └── data_enhance/
 │
 ├── src/
 │   └── egoobject/
@@ -400,14 +404,15 @@ experiment-specific config
 
 ```text
 configs/
-├── baselines/
-│   └── faster_rcnn_r50_fpn_giou_20e.py
+├── baseline/
+│   ├── faster_rcnn_r50_fpn_giou_20e.py
+│   └── _base_/
 │
 └── experiments/
-    ├── exp001_baseline.py
-    ├── exp002_resolution.py
-    ├── exp003_augmentation.py
-    └── exp004_backbone.py
+    ├── faster_rcnn/
+    ├── deformable_detr/
+    ├── yolo26/
+    └── data_enhance/
 ```
 
 这对后续 ablation study 非常重要。
@@ -421,7 +426,7 @@ configs/
 可以建立一个 wrapper config：
 
 ```python
-# configs/baselines/faster_rcnn_r50_fpn_giou_20e.py
+# configs/baseline/faster_rcnn_r50_fpn_giou_20e.py
 
 _base_ = [
     "../../resource/mm/config/faster-rcnn_r50_fpn_giou_20e.py"
@@ -441,10 +446,10 @@ work_dir = "./outputs/faster_rcnn_r50_fpn_giou_20e_seed3407"
 后续实验只需要继续继承：
 
 ```python
-# configs/experiments/exp002_frcnn_highres.py
+# configs/experiments/faster_rcnn/exp002_frcnn_highres.py
 
 _base_ = [
-    "../baselines/faster_rcnn_r50_fpn_giou_20e.py"
+    "../../baseline/faster_rcnn_r50_fpn_giou_20e.py"
 ]
 
 # Only override the component under study.
@@ -991,7 +996,7 @@ git commit
   "stage": "baseline",
   "model": "faster_rcnn_r50_fpn_giou_20e",
   "seed": 3407,
-  "config": "configs/baselines/faster_rcnn_r50_fpn_giou_20e.py",
+  "config": "configs/baseline/faster_rcnn_r50_fpn_giou_20e.py",
   "dataset": {
     "train": "resource/data/train.json",
     "val": "resource/data/val.json",
@@ -1390,7 +1395,7 @@ Stage 1 最终最好可以通过一个入口运行：
 
 ```bash
 bash scripts/run_baseline.sh \
-  configs/baselines/faster_rcnn_r50_fpn_giou_20e.py \
+  configs/baseline/faster_rcnn_r50_fpn_giou_20e.py \
   exp001_frcnn_r50_fpn_giou_seed3407 \
   4
 ```
@@ -1923,13 +1928,13 @@ bash scripts/train.sh CONFIG NUM_GPUS RUN_DIR
 ```bash
 # single GPU
 bash scripts/train.sh \
-  configs/baselines/faster_rcnn_r50_fpn_giou_20e.py \
+  configs/baseline/faster_rcnn_r50_fpn_giou_20e.py \
   1 \
   outputs/exp001
 
 # four GPUs
 bash scripts/train.sh \
-  configs/baselines/faster_rcnn_r50_fpn_giou_20e.py \
+  configs/baseline/faster_rcnn_r50_fpn_giou_20e.py \
   4 \
   outputs/exp001
 ```

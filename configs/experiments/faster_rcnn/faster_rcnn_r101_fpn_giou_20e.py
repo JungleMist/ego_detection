@@ -1,4 +1,4 @@
-_base_ = ["./faster_rcnn_r50_fpn_giou_20e.py"]
+_base_ = ["../../baseline/faster_rcnn_r50_fpn_giou_20e.py"]
 
 # Keep the baseline's FPN and detection heads; ResNet-101 uses the same
 # stage output channels as ResNet-50, so the FPN channel settings remain valid.

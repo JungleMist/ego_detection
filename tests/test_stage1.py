@@ -1,3 +1,4 @@
+import ast
 import json
 import importlib.util
 import os
@@ -20,15 +21,50 @@ from ego_detection.runs import new_run_dir, write_record
 from ego_detection.submission import export_submission, validate_submission
 
 
+class ConfigLayoutTests(unittest.TestCase):
+    def test_mmdetection_base_references_resolve(self):
+        root = Path(__file__).resolve().parents[1]
+        paths = list((root / "configs/baseline").glob("*.py"))
+        paths += list((root / "configs/experiments").rglob("*.py"))
+        self.assertEqual(len(paths), 7)
+        for path in paths:
+            with self.subTest(config=path.name):
+                assignments = [node for node in ast.parse(path.read_text()).body
+                               if isinstance(node, ast.Assign)
+                               and any(isinstance(target, ast.Name) and target.id == "_base_"
+                                       for target in node.targets)]
+                self.assertEqual(len(assignments), 1)
+                for reference in ast.literal_eval(assignments[0].value):
+                    self.assertTrue((path.parent / reference).is_file(), reference)
+
+    def test_yolo_training_architectures_resolve(self):
+        import yaml
+        from ego_detection.yolo26 import load_config
+
+        root = Path(__file__).resolve().parents[1] / "configs"
+        expected = {"yolo26s_20e.yaml", "yolo26m_20e.yaml",
+                    "yolo26l_20e.yaml", "yolo26x_20e.yaml"}
+        self.assertEqual({path.name for path in (root / "baseline").glob("*.yaml")}, expected)
+        for path in root.rglob("*.yaml"):
+            raw = yaml.safe_load(path.read_text())
+            if not isinstance(raw, dict) or "train" not in raw:
+                continue
+            with self.subTest(config=str(path.relative_to(root))):
+                config = load_config(path)
+                self.assertTrue(Path(config["architecture"]).is_file())
+
+
 @unittest.skipUnless(importlib.util.find_spec("mmengine"), "MMEngine is Linux-only in the root environment")
 class MMDetectionAugmentationConfigTests(unittest.TestCase):
     def test_all_detector_configs_inherit_common_augmentation(self):
         from mmengine.config import Config
 
         root = Path(__file__).resolve().parents[1]
-        shared = Config.fromfile(str(root / "configs/_base_/yolo26_augmentation.py"),
+        shared = Config.fromfile(str(root / "configs/baseline/_base_/yolo26_augmentation.py"),
                                  import_custom_modules=False)
-        paths = list((root / "configs/baselines").glob("*.py"))
+        paths = (list((root / "configs/baseline").glob("*.py"))
+                 + list((root / "configs/experiments/faster_rcnn").glob("*.py"))
+                 + list((root / "configs/experiments/deformable_detr").glob("*.py")))
         self.assertEqual(len(paths), 7)
         for path in paths:
             with self.subTest(config=path.name):
@@ -67,7 +103,7 @@ class MMDetectionAugmentationTests(unittest.TestCase):
         import ego_detection.mm_augmentation  # Register the project transforms.
 
         root = Path(__file__).resolve().parents[1]
-        cfg = Config.fromfile(str(root / "configs/_base_/yolo26_augmentation.py"))
+        cfg = Config.fromfile(str(root / "configs/baseline/_base_/yolo26_augmentation.py"))
         init_default_scope("mmdet")
         original = {"img": np.full((80, 100, 3), 128, dtype=np.uint8),
                     "img_shape": (80, 100), "ori_shape": (80, 100),
@@ -525,7 +561,7 @@ class Yolo26Tests(unittest.TestCase):
         self.root = Path(self.temp.name).resolve()
         self.data = self.root / "data"
         self.run = self.root / "run"
-        self.config = Path(__file__).resolve().parents[1] / "configs/baselines/yolo26s_20e.yaml"
+        self.config = Path(__file__).resolve().parents[1] / "configs/baseline/yolo26s_20e.yaml"
         self.ids = {split: 2**53 + i for i, split in enumerate(("train", "val", "test"), 1)}
         self.data.mkdir()
         for split, image_id in self.ids.items():
@@ -590,7 +626,8 @@ class Yolo26Tests(unittest.TestCase):
                          (configured_batch, configured_batch * 4))
         architecture = Path(params["architecture"])
         self.assertEqual(architecture, self.run / "yolo26s-p2.yaml")
-        self.assertEqual(architecture.read_bytes(), (self.config.parent / "yolo26-p2.yaml").read_bytes())
+        self.assertEqual(architecture.read_bytes(),
+                         (self.config.parent / "_base_/yolo26-p2.yaml").read_bytes())
         fingerprints = json.loads((self.run / "dataset_fingerprint.json").read_text())
         self.assertIn(architecture.name, fingerprints)
         manifest = json.loads((self.run / "manifest.json").read_text())

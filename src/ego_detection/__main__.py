@@ -108,7 +108,7 @@ def main() -> None:
     for name in ("prepare-yolo26", "run-yolo26"):
         command = sub.add_parser(name, help="prepare or run the independent YOLO26 pipeline")
         command.add_argument("--config", type=Path,
-                             default=DATA_ROOT.parents[1] / "configs/baselines/yolo26s_20e.yaml")
+                             default=DATA_ROOT.parents[1] / "configs/baseline/yolo26s_20e.yaml")
         command.add_argument("--run-dir", type=Path)
         command.add_argument("--gpus", type=int, default=1)
         command.add_argument("--data-root", type=Path, default=DATA_ROOT)
