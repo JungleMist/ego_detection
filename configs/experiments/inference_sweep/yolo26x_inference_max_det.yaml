@@ -1,0 +1,10 @@
+variants:
+  - name: max_det_100
+    predict:
+      max_det: 100
+  - name: max_det_200
+    predict:
+      max_det: 200
+  - name: max_det_300
+    predict:
+      max_det: 300
