@@ -146,6 +146,162 @@ MMCV compilation and actual multi-GPU training must be checked on the Linux
 server; they have not been validated on this macOS workstation.
 Each experiment records `uv pip freeze` in `environment-lock.txt`.
 
+### Train the course ten classes on the full original EgoObjects source
+
+`run-egoobjects-yolo26` reads the original dataset layout directly:
+
+```text
+EgoObject_Root/
+  images/*.jpg
+  data/EgoObjectsV1_unified_train.json
+  data/EgoObjectsV1_unified_eval.json
+  data/EgoObjectsV1_unified_metadata.json
+```
+
+It preserves original train membership and the eval file's `subset: val|test`.
+Only annotations for `pillow, box, book, bottle, chair, mug, door, shelf,
+plate, sofa` are retained, in that model-index order (0–9). Their original
+category IDs are `413, 72, 64, 67, 118, 359, 184, 493, 419, 516`.
+`category_id` takes precedence, with `_category_id` used when it is absent.
+The adapter clips boxes to image bounds and drops nonpositive, fully outside,
+and duplicate boxes. Images with no remaining target boxes are excluded.
+For the supplied v1 data, the resulting train/val/test counts are
+**49,037 / 3,434 / 17,596 images**, with **104,398 / 7,573 / 38,579 boxes**.
+Counts are recorded from the actual source rather than enforced for other
+dataset versions. Group overlap is reported separately; original val/test
+subsets can share capture groups even though their images differ.
+
+Derived files stay inside the run: `derived_data/images/` contains image
+symlinks, `derived_data/labels/` contains generated YOLO labels, and
+`derived_data/{train,val,test}.json` retain cleaned COCO ground truth,
+including test labels. Source JSON and images are preserved. Missing files,
+unsafe paths, overlapping images, invalid metadata, image dimensions, and
+corrupt image headers/JPEG end markers are checked before training.
+SHA-256 fingerprints, class mappings, cleanup statistics and affected
+annotation IDs are saved beside the config and architecture snapshots.
+
+Data preparation does not require CUDA. For example, on the development Mac:
+
+```bash
+uv run --locked --no-sync python -m ego_detection prepare-yolo26 \
+  --dataset-format egoobjects-course10 \
+  --data-root /Users/jsu/Downloads/EgoObject_Root \
+  --config configs/experiments/yolo26/yolo26x_80e_960p_p2_musgd.yaml \
+  --run-dir outputs/egoobjects_course10_prepared --gpus 4
+```
+
+On the Linux CUDA server, use the server's dataset path. The new training
+command defaults to `yolo26x_80e_960p_p2_musgd.yaml`: YOLO26X with P2/4,
+80 epochs, 960 input, MuSGD (`lr0=0.01`, `momentum=0.9`), and batch 4 per
+GPU. All other options come from that config and the locked
+`ultralytics==8.4.165`; no optimizer or augmentation overrides are introduced.
+
+```bash
+CUDA_VISIBLE_DEVICES=0,1,2,3 uv run --locked --no-sync python -m ego_detection \
+  check-yolo26-env --gpus 4
+
+CUDA_VISIBLE_DEVICES=0,1,2,3 uv run --locked --no-sync python -m ego_detection \
+  run-egoobjects-yolo26 --data-root /path/to/EgoObject_Root --gpus 4
+```
+
+`CUDA_VISIBLE_DEVICES` selects physical GPU IDs; `--gpus` is their count.
+Four GPUs give global batch 16. Use a separate config to change batch size
+if the available hardware requires it. `--config` and `--run-dir` can override
+the defaults. Existing run directories are rejected, and automatic resume
+is unsupported.
+
+The command prepares data and trains, using val to select best weights. Test
+images never participate in gradient updates or checkpoint selection, and
+the command does not run test inference or produce a course submission CSV.
+Default run directories are:
+
+```text
+outputs/<YYYYMMDD>/egoobjects_course10_<config-stem>/<run-id>/
+  ultralytics/weights/best.pt         # actual best-validation weights
+  ultralytics/weights/last.pt         # actual final weights
+  checkpoints/best.pt                # relative link to actual weights
+  checkpoints/last.pt
+  ultralytics/results.csv
+  ultralytics/args.yaml
+  logs/train.log
+  training_summary.json              # optimizer log and weight hashes
+  checkpoint_validation.json         # reload, class order and strides check
+  source_dataset_fingerprint.json
+  data_validation.json
+  label_preparation.json
+  category_mapping.json
+  image_map.json
+  manifest.json
+```
+
+Both checkpoints are reloaded on the training host to verify their class
+names/order and expected `[4, 8, 16, 32]` detection strides before success
+is reported. Local preparation and unit tests do not generate trained weights.
+Prepared runs use absolute image-source paths: prepare again on the server
+with its dataset path. To train a run already prepared on that server, use
+`train-yolo26 --run-dir "<prepared-run>" --gpus 4` with the same GPU count used
+at preparation.
+
+### Generate a competition submission with YOLO26 best.pt
+
+Use `submit-yolo26` to run inference and export a validated `submission.csv`
+in one command. By default it reads **all 2,000 competition test images** from
+`resource/data/test.json` and `resource/data/images/`, including images with
+no detections. It does not select the original EgoObjects eval/test split
+stored in an `egoobjects-course10` training run.
+
+From the repository root on the CUDA host:
+
+```bash
+CUDA_VISIBLE_DEVICES=0 uv run --locked --no-sync python -m ego_detection \
+  submit-yolo26 --run-dir "outputs/<date>/<pipeline>/<run-id>"
+```
+
+The command selects `ultralytics/weights/best.pt` from that training run,
+falling back to `checkpoints/best.pt`. It inherits saved prediction settings
+from `parameters.json` (960px, batch 4, `conf=0.001`, `max_det=100` for the
+MuSGD configuration above). Only one visible GPU is used. Course-format
+training runs and the full-source course10 training runs are both supported;
+competition class IDs/names must match the run's recorded class mapping.
+
+To select another competition data location or repeat inference with different
+settings, provide a fresh output directory and per-invocation overrides:
+
+```bash
+CUDA_VISIBLE_DEVICES=2 uv run --locked --no-sync python -m ego_detection \
+  submit-yolo26 --run-dir "outputs/<date>/<pipeline>/<run-id>" \
+  --data-root /path/to/competition/data \
+  --out-dir outputs/competition_submission_1280 \
+  --predict.imgsz=1280 --predict.conf=0.01
+```
+
+The default output directory is `<run-dir>/competition_submission/`:
+
+```text
+competition_submission/
+  submission.csv
+  predictions/test.bbox.json
+  evaluation/test_inference_summary.json
+  evaluation/test_prediction_validation.json
+  evaluation/submission_validation.json
+  logs/infer_test.log
+  predict.json
+  summary.json
+```
+
+CSV columns are `id,predictions`, with one row for each test image in the exact
+`test.json` order. A row without detections contains `[]`. Image IDs remain
+integers, boxes use original-image `[x, y, width, height]`, and class IDs use
+the competition mapping. Before publishing the CSV, the exporter validates
+prediction fields, category IDs, row coverage and order. An entirely empty
+prediction set is rejected. `summary.json` records the actual best.pt path
+and SHA-256, test metadata SHA-256, effective prediction settings, command,
+runtime, submission counts and completion/failure status. Input fingerprints
+are checked again after inference; a changed checkpoint or test metadata
+prevents CSV publication. Output directories are created exclusively, so
+concurrent commands cannot overwrite one another. Training records and original
+test predictions remain unchanged.
+
 ### YOLO26 alongside the MMDetection baseline
 
 The root lock also includes `ultralytics==8.4.165`. YOLO26 has independent

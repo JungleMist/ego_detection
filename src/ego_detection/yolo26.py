@@ -18,6 +18,7 @@ import time
 from pathlib import Path
 
 from .data import dataset_fingerprint, load_coco
+from .egoobjects_data import file_sha256, prepare_egoobjects_data
 from .experiment import (DATA_ROOT, PROJECT_ROOT, _configure_cublas_workspace,
                          _manifest, _run_logged, _version, _write_json, environment_text, evaluate,
                          evaluate_prediction_file)
@@ -164,9 +165,12 @@ def check_yolo_environment(num_gpus: int) -> dict:
             "cuda_visible_devices": os.environ.get("CUDA_VISIBLE_DEVICES")}
 
 
-def prepare_yolo(config_path: Path, run_dir: Path, num_gpus: int, data_root: Path = DATA_ROOT) -> Path:
+def prepare_yolo(config_path: Path, run_dir: Path, num_gpus: int, data_root: Path = DATA_ROOT,
+                 *, dataset_format: str = "course") -> Path:
     config_path, run_dir, data_root = config_path.resolve(), run_dir.resolve(), data_root.resolve()
     config = load_config(config_path)
+    if dataset_format not in {"course", "egoobjects-course10"}:
+        raise ValueError(f"unsupported dataset format: {dataset_format}")
     if type(num_gpus) is not int or num_gpus < 1:
         raise ValueError("num_gpus must be positive")
     if run_dir.exists():
@@ -177,15 +181,21 @@ def prepare_yolo(config_path: Path, run_dir: Path, num_gpus: int, data_root: Pat
     run_dir.mkdir(parents=True)
     for folder in ("logs", "predictions", "evaluation", "checkpoints", "visualizations"):
         (run_dir / folder).mkdir()
-    manifest = {"experiment_id": run_dir.name, "stage": "yolo26", "pipeline": pipeline_name(config_path),
+    pipeline = pipeline_name(config_path)
+    if dataset_format == "egoobjects-course10":
+        pipeline = f"egoobjects_course10_{pipeline}"
+    manifest = {"experiment_id": run_dir.name, "stage": "yolo26", "pipeline": pipeline,
                 "model": config["model"], "run_dir": str(run_dir), "started_at": started,
                 "status": "preparing", "history": [{"status": "preparing", "at": started}],
                 "config_source": str(config_path), "config_snapshot": "config.yaml",
                 "parameters": "parameters.json", "invocation": invocation(), "gpu_count": num_gpus,
+                "dataset_format": dataset_format, "source_data_root": str(data_root),
                 "dataset": {split: str(data_root / f"{split}.json") for split in ("train", "val", "test")}}
     _write_json(run_dir / "manifest.json", manifest)
     try:
-        prepared = prepare_yolo_data(data_root, run_dir)
+        prepared = (prepare_egoobjects_data(data_root, run_dir) if dataset_format == "egoobjects-course10"
+                    else prepare_yolo_data(data_root, run_dir))
+        metadata_root = Path(prepared.get("data_root", data_root))
         import yaml
 
         architecture_snapshot = None
@@ -207,7 +217,11 @@ def prepare_yolo(config_path: Path, run_dir: Path, num_gpus: int, data_root: Pat
                                  "--python", sys.executable],
                                 text=True, capture_output=True, check=True)
         (run_dir / "environment-lock.txt").write_text(frozen.stdout, encoding="utf-8")
-        fingerprints = dataset_fingerprint(data_root)
+        fingerprints = dataset_fingerprint(metadata_root)
+        if "source_fingerprints" in prepared:
+            _write_json(run_dir / "source_dataset_fingerprint.json", prepared["source_fingerprints"])
+            fingerprints.update({f"source/{key}": value
+                                 for key, value in prepared["source_fingerprints"].items()})
         if architecture_snapshot is not None:
             fingerprints[architecture_snapshot.name] = hashlib.sha256(architecture_snapshot.read_bytes()).hexdigest()
         fingerprints["derived_data/dataset.yaml"] = hashlib.sha256(
@@ -221,7 +235,8 @@ def prepare_yolo(config_path: Path, run_dir: Path, num_gpus: int, data_root: Pat
                               ("image_map", "image_map.json"),
                               ("category_mapping", "category_mapping.json")):
             _write_json(run_dir / filename, prepared[key])
-        parameters = {"config_source": str(config_path), "data_root": str(data_root),
+        parameters = {"config_source": str(config_path), "data_root": str(metadata_root),
+                      "source_data_root": str(data_root), "dataset_format": dataset_format,
                       "dataset_yaml": prepared["dataset_yaml"], "gpu_count": num_gpus,
                       "per_gpu_batch_size": config["per_gpu_batch_size"],
                       "global_batch_size": config["per_gpu_batch_size"] * num_gpus,
@@ -232,7 +247,7 @@ def prepare_yolo(config_path: Path, run_dir: Path, num_gpus: int, data_root: Pat
                       "architecture": str(architecture_snapshot) if architecture_snapshot else None,
                       "p2_enabled": p2_enabled, "detection_strides": detection_strides}
         _write_json(run_dir / "parameters.json", parameters)
-        dataset = manifest["dataset"].copy()
+        dataset = {split: str(metadata_root / f"{split}.json") for split in ("train", "val", "test")}
         if prepared["dropped_train_annotation_ids"]:
             dataset["train"] = str(run_dir / "derived_data/train.json")
         _manifest(run_dir, status="prepared", **{key: parameters[key] for key in
@@ -240,7 +255,7 @@ def prepare_yolo(config_path: Path, run_dir: Path, num_gpus: int, data_root: Pat
                    "checkpoint_selection", "p2_enabled", "detection_strides")},
                   architecture=str(architecture_snapshot) if architecture_snapshot else None,
                   dataset_yaml=prepared["dataset_yaml"],
-                  dataset=dataset, source_train=str(data_root / "train.json"),
+                  dataset=dataset, source_train=prepared.get("source_train", str(data_root / "train.json")),
                   dropped_train_annotation_ids=prepared["dropped_train_annotation_ids"])
         return run_dir
     except Exception as exc:
@@ -315,6 +330,105 @@ def _effective_predict(baseline: dict, overrides: dict) -> dict:
     except (TypeError, ValueError) as exc:
         raise ValueError("prediction overrides must be JSON values") from exc
     return effective
+
+
+def _external_image_map(data_root: Path, metadata: dict, split: str) -> dict:
+    """Resolve every external split image, preserving metadata order and integer IDs."""
+    images_root = (data_root / "images").resolve()
+    images = metadata.get("images")
+    if not isinstance(images, list) or not images:
+        raise ValueError(f"{split}: metadata must contain a nonempty images list")
+    image_map, ids = {}, set()
+    for item in images:
+        if not isinstance(item, dict):
+            raise ValueError(f"{split}: image entry must be an object")
+        image_id, filename = item.get("id"), item.get("file_name")
+        if type(image_id) is not int or image_id in ids:
+            raise ValueError(f"{split}: duplicate or invalid image_id: {image_id}")
+        if not isinstance(filename, str) or not filename or Path(filename).is_absolute() or ".." in Path(filename).parts:
+            raise ValueError(f"{split}: unsafe image file_name: {filename}")
+        path = (images_root / filename).resolve()
+        if images_root not in path.parents or not path.is_file() or str(path) in image_map:
+            raise ValueError(f"invalid or missing {split} image: {path}")
+        ids.add(image_id)
+        image_map[str(path)] = {"image_id": image_id, "split": split}
+    return image_map
+
+
+def submit_yolo(run_dir: Path, data_root: Path = DATA_ROOT, out_dir: Path | None = None,
+                predict_overrides: dict | None = None) -> dict:
+    """Infer every competition test image with best.pt and export a validated CSV."""
+    import yaml
+
+    run_dir, data_root = run_dir.resolve(), data_root.resolve()
+    out_dir = (out_dir or run_dir / "competition_submission").resolve()
+    params = _parameters(run_dir)
+    predict = _effective_predict(params["predict"], predict_overrides or {})
+    if out_dir == run_dir or out_dir in run_dir.parents:
+        raise ValueError("submission output must not contain the source run")
+    if out_dir == data_root or data_root in out_dir.parents:
+        raise ValueError("submission output must be outside the competition dataset")
+    if out_dir.exists():
+        raise FileExistsError(f"submission output already exists: {out_dir}")
+    metadata_path = data_root / "test.json"
+    metadata_sha = file_sha256(metadata_path)
+    metadata = load_coco(metadata_path)
+    image_map = _external_image_map(data_root, metadata, "test")
+    names = yaml.safe_load((run_dir / "derived_data/dataset.yaml").read_text(encoding="utf-8"))["names"]
+    mapping = json.loads((run_dir / "category_mapping.json").read_text(encoding="utf-8"))["to_dataset"]
+    expected_categories = {mapping[str(index)]: name for index, name in enumerate(names)}
+    categories = metadata.get("categories", [])
+    observed_categories = {item["id"]: item["name"] for item in categories}
+    if (len(expected_categories) != len(names) or len(categories) != len(observed_categories)
+            or observed_categories != expected_categories):
+        raise ValueError("competition category IDs/names differ from the trained run")
+    checkpoint = _best_checkpoint(run_dir)
+    if checkpoint.stat().st_size == 0:
+        raise ValueError(f"best.pt is empty: {checkpoint}")
+    checkpoint_sha = file_sha256(checkpoint)
+    check_yolo_environment(1)
+    # Reserve once, without exist_ok, so concurrent commands cannot share files.
+    out_dir.mkdir(parents=True)
+    for folder in ("logs", "predictions", "evaluation"):
+        (out_dir / folder).mkdir()
+    _write_json(out_dir / "predict.json", predict)
+    command = _worker_command(run_dir, "predict", "--split", "test", "--checkpoint", str(checkpoint),
+                              "--data-root", str(data_root), "--predict-json", str(out_dir / "predict.json"),
+                              "--output-dir", str(out_dir))
+    summary = {"status": "running", "started_at": timestamp(), "source_run": str(run_dir),
+               "data_root": str(data_root), "test_metadata": str(metadata_path),
+               "test_sha256": metadata_sha, "images": len(image_map),
+               "checkpoint": str(checkpoint), "checkpoint_sha256": checkpoint_sha,
+               "predict": predict, "command": shlex.join(command)}
+    _write_json(out_dir / "summary.json", summary)
+    stage = "infer_test"
+    try:
+        started = time.monotonic()
+        _run_logged(command, out_dir / "logs/infer_test.log", cwd=run_dir)
+        summary["inference_seconds"] = time.monotonic() - started
+        stage = "validate_inputs"
+        if file_sha256(metadata_path) != metadata_sha:
+            raise ValueError("competition test metadata changed during inference")
+        if file_sha256(checkpoint) != checkpoint_sha:
+            raise ValueError("best.pt changed during inference")
+        prediction = out_dir / "predictions/test.bbox.json"
+        stage = "validate_predictions"
+        validation = validate_predictions(metadata_path, prediction)
+        _write_json(out_dir / "evaluation/test_prediction_validation.json", validation)
+        if not validation["ok"]:
+            raise ValueError(f"invalid competition test predictions: {validation['errors'][:5]}")
+        stage = "export_submission"
+        submission = out_dir / "submission.csv"
+        exported = export_submission(metadata_path, prediction, submission)
+        _write_json(out_dir / "evaluation/submission_validation.json", exported)
+        summary.update(status="completed", finished_at=timestamp(), prediction=str(prediction),
+                       submission=str(submission), rows=exported["rows"], detections=exported["detections"])
+        _write_json(out_dir / "summary.json", summary)
+        return summary
+    except Exception as exc:
+        summary.update(status="failed", finished_at=timestamp(), failed_stage=stage, error=str(exc))
+        _write_json(out_dir / "summary.json", summary)
+        raise
 
 
 def sweep_yolo(run_dir: Path, sweep_config: Path, data_root: Path, out_dir: Path) -> dict:
@@ -412,18 +526,20 @@ def train_yolo(run_dir: Path, num_gpus: int) -> Path:
         _run_logged(command, run_dir / "logs/train.log", cwd=run_dir)
         for name in ("best", "last"):
             source = run_dir / "ultralytics/weights" / f"{name}.pt"
-            if not source.is_file():
+            if not source.is_file() or source.stat().st_size == 0:
                 raise FileNotFoundError(f"Ultralytics did not write {source}")
             target = run_dir / "checkpoints" / f"{name}.pt"
             if target.is_symlink() or target.is_file():
                 target.unlink()
-            target.symlink_to(source)
+            target.symlink_to(Path("../ultralytics/weights") / f"{name}.pt")
         best = run_dir / "checkpoints/best.pt"
         log = re.sub(r"\x1b\[[0-9;]*m", "", (run_dir / "logs/train.log").read_text(encoding="utf-8"))
         optimizers = [line.strip() for line in log.splitlines() if "optimizer:" in line]
         _write_json(run_dir / "training_summary.json", {
             "checkpoint_selection": params["checkpoint_selection"], "optimizer_log": optimizers,
             "best_checkpoint": str(best), "last_checkpoint": str(run_dir / "checkpoints/last.pt"),
+            "checkpoint_sha256": {name: file_sha256(run_dir / "ultralytics/weights" / f"{name}.pt")
+                                  for name in ("best", "last")},
             "native_metrics": str(run_dir / "ultralytics/results.csv"),
             "resolved_args": str(run_dir / "ultralytics/args.yaml")})
         _manifest(run_dir, status="trained", best_checkpoint=str(best),
@@ -527,6 +643,46 @@ def run_yolo(config: Path, run_dir: Path | None, num_gpus: int, data_root: Path 
         raise
 
 
+def run_egoobjects_yolo(config: Path, run_dir: Path | None, num_gpus: int, data_root: Path) -> dict:
+    """Prepare raw EgoObjects and train only; keep official test data held out."""
+    _configure_cublas_workspace()
+    check_yolo_environment(num_gpus)
+    run_dir = (run_dir or new_run_dir(f"egoobjects_course10_{pipeline_name(config)}")).resolve()
+    prepare_yolo(config, run_dir, num_gpus, data_root, dataset_format="egoobjects-course10")
+    try:
+        best = train_yolo(run_dir, num_gpus)
+        _manifest(run_dir, status="completed", best_checkpoint=str(best),
+                  final_checkpoint=str(run_dir / "checkpoints/last.pt"))
+        return {"run_dir": str(run_dir), "best_checkpoint": str(best),
+                "last_checkpoint": str(run_dir / "checkpoints/last.pt"),
+                "training_summary": str(run_dir / "training_summary.json")}
+    except Exception as exc:
+        _manifest(run_dir, status="failed", failed_stage="train", error=str(exc))
+        raise
+
+
+def verify_yolo_checkpoints(run_dir: Path, params: dict) -> None:
+    """Check loadability, class order and detection strides on the training host."""
+    import yaml
+    from ultralytics import YOLO
+
+    names = yaml.safe_load(Path(params["dataset_yaml"]).read_text(encoding="utf-8"))["names"]
+    report = {}
+    for name in ("best", "last"):
+        checkpoint = run_dir / "ultralytics/weights" / f"{name}.pt"
+        if not checkpoint.is_file() or checkpoint.stat().st_size == 0:
+            raise FileNotFoundError(f"nonempty checkpoint required: {checkpoint}")
+        model = YOLO(str(checkpoint), task="detect")
+        actual_names = dict(enumerate(model.names)) if isinstance(model.names, list) else model.names
+        strides = model.model.stride.tolist()
+        if actual_names != dict(enumerate(names)) or strides != params["detection_strides"]:
+            raise ValueError(f"checkpoint classes or detection strides differ: {checkpoint}")
+        report[name] = {"path": str(checkpoint), "sha256": file_sha256(checkpoint),
+                        "names": actual_names, "detection_strides": strides, "loadable": True}
+        del model
+    _write_json(run_dir / "checkpoint_validation.json", report)
+
+
 def _train_worker(run_dir: Path, params: dict) -> None:
     from ultralytics import YOLO
 
@@ -543,6 +699,8 @@ def _train_worker(run_dir: Path, params: dict) -> None:
                 data=params["dataset_yaml"], batch=params["global_batch_size"],
                 device=devices if len(devices) > 1 else devices[0],
                 project=str(run_dir), name="ultralytics", exist_ok=True)
+    if params.get("dataset_format") == "egoobjects-course10":
+        verify_yolo_checkpoints(run_dir, params)
 
 
 def _predict_worker(run_dir: Path, params: dict, split: str, checkpoint: Path,
@@ -557,17 +715,9 @@ def _predict_worker(run_dir: Path, params: dict, split: str, checkpoint: Path,
         image_map = json.loads((run_dir / "image_map.json").read_text(encoding="utf-8"))
         paths = [key for key, value in image_map.items() if value["split"] == split]
     else:
-        images_root = (data_root / "images").resolve()
         metadata = load_coco(data_root / f"{split}.json")
-        image_map = {}
-        paths = []
-        for item in metadata["images"]:
-            path = (images_root / item["file_name"]).resolve()
-            if images_root not in path.parents or not path.is_file() or str(path) in image_map:
-                raise ValueError(f"invalid or missing validation image: {path}")
-            key = str(path)
-            image_map[key] = {"image_id": item["id"], "split": split}
-            paths.append(key)
+        image_map = _external_image_map(data_root, metadata, split)
+        paths = list(image_map)
     model = YOLO(str(checkpoint), task="detect")
     names = yaml.safe_load((run_dir / "derived_data/dataset.yaml").read_text(encoding="utf-8"))["names"]
     checkpoint_names = model.names
