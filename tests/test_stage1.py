@@ -1893,5 +1893,76 @@ class EgoObjectsYoloTests(unittest.TestCase):
                         verify_yolo_checkpoints(self.run, params)
 
 
+class EnsembleTests(unittest.TestCase):
+    def setUp(self):
+        self.image_id = 2 ** 54 + 7
+        self.images = [{"id": self.image_id, "width": 200, "height": 100}]
+
+    def item(self, category=1, x=20, score=0.9):
+        return {"image_id": self.image_id, "category_id": category,
+                "bbox": [x, 10, 40, 20], "score": score}
+
+    def test_nms_preserves_distinct_classes_and_large_integer_ids(self):
+        from ego_detection.ensemble import fuse_predictions
+
+        items = fuse_predictions(self.images, [[self.item()], [self.item(), self.item(2)]],
+                                 weights=[1, 1], method="nms")
+        self.assertEqual(len(items), 2)
+        self.assertEqual({p["category_id"] for p in items}, {1, 2})
+        self.assertTrue(all(p["image_id"] == self.image_id for p in items))
+        self.assertEqual(items[0]["bbox"], [20, 10, 40, 20])
+
+    def test_detection_cap_applies_across_classes(self):
+        from ego_detection.ensemble import fuse_predictions
+
+        result = fuse_predictions(self.images, [[self.item(1), self.item(2, score=0.8)]],
+                                  weights=[1], method="nms", max_det=1)
+        self.assertEqual([p["category_id"] for p in result], [1])
+
+    @unittest.skipUnless(importlib.util.find_spec("ensemble_boxes"), "optional ensemble-boxes absent")
+    def test_wbf_weighted_geometry_and_missing_model_support(self):
+        from ego_detection.ensemble import fuse_predictions
+
+        items = fuse_predictions(self.images, [[self.item(x=20)], [self.item(x=24)]],
+                                 weights=[3, 1], iou_thr=0.7)
+        self.assertEqual(len(items), 1)
+        self.assertAlmostEqual(items[0]["bbox"][0], 21, places=4)
+        missing = fuse_predictions(self.images, [[self.item()], []], weights=[1, 1])
+        self.assertAlmostEqual(missing[0]["score"], 0.45, places=6)
+        self.assertEqual(missing[0]["image_id"], self.image_id)
+
+    @unittest.skipUnless(importlib.util.find_spec("ensemble_boxes"), "optional ensemble-boxes absent")
+    def test_wbf_same_model_duplicates_cannot_inflate_confidence(self):
+        from ego_detection.ensemble import fuse_predictions
+
+        predictions = [[self.item(x=20), self.item(x=20.1), self.item(x=20.2)], []]
+        result = fuse_predictions(self.images, predictions, weights=[1, 0.25])
+        self.assertAlmostEqual(result[0]["score"], 0.72, places=5)
+        with self.assertRaisesRegex(ValueError, "confidence outside"):
+            fuse_predictions(self.images, predictions, weights=[1, 0.25], conf_type="avg")
+
+    def test_group_split_never_separates_capture_groups(self):
+        from ego_detection.ensemble import split_image_groups
+
+        images = [{"id": group * 10 + frame, "group_id": group}
+                  for group in range(10) for frame in range(3)]
+        result = split_image_groups(images)
+        reverse = split_image_groups(images[::-1])
+        self.assertEqual(result, reverse)
+        self.assertFalse(set(result["search"]["groups"]) & set(result["confirm"]["groups"]))
+        self.assertEqual(len(result["search"]["image_ids"]), 18)
+        self.assertEqual(set(result["search"]["image_ids"]) | set(result["confirm"]["image_ids"]),
+                         {i["id"] for i in images})
+
+    def test_invalid_fusion_settings_fail_early(self):
+        from ego_detection.ensemble import fuse_predictions
+
+        for options in ({"weights": [0]}, {"weights": [float("nan")]},
+                        {"weights": []}, {"weights": [1], "max_det": 0},
+                        {"weights": [1], "iou_thr": 0}):
+            with self.subTest(options=options), self.assertRaises(ValueError):
+                fuse_predictions(self.images, [[self.item()]], method="nms", **options)
+
+
 if __name__ == "__main__":
     unittest.main()

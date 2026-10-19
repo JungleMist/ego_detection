@@ -1,0 +1,37 @@
+{
+  "metadata": "resource/data/val.json",
+  "test_metadata": "resource/data/test.json",
+  "seed": 3407,
+  "search_fraction": 0.6,
+  "skip_box_thr": 0.001,
+  "max_det": 100,
+  "iou_thresholds": [0.55, 0.7, 0.85],
+  "conf_types": ["box_and_model_avg", "max"],
+  "sources": {
+    "A": "outputs/20261009/yolo26x_80e_960p_p2/202610091144",
+    "B": "outputs/20261013/yolo26x_80e_960p_p2_scale_mosaic/202610131448",
+    "C": "outputs/20261018/yolo26x_80e_960p_p2_002_95/202610181602",
+    "D": "outputs/20261018/yolo26x_80e_960p_p2_002_98/202610181857",
+    "E": "outputs/20261009/yolo26x_80e_640p_p2/202610091513",
+    "T": "outputs/20260929/deformable_detr_r50_tune_adamw_4x8/202609290743",
+    "R": "outputs/20260928/faster_rcnn_r101_fpn_giou_20e_adamw_a800_80g/202609282110"
+  },
+  "combinations": [
+    {"name": "AB_11", "family": "yolo_pair", "sources": ["A", "B"], "weights": [1, 1], "methods": ["wbf", "nms"]},
+    {"name": "AB_21", "family": "yolo_pair", "sources": ["A", "B"], "weights": [2, 1]},
+    {"name": "AB_12", "family": "yolo_pair", "sources": ["A", "B"], "weights": [1, 2]},
+    {"name": "AC", "family": "yolo_pair", "sources": ["A", "C"], "weights": [1, 1], "methods": ["wbf", "nms"]},
+    {"name": "AD", "family": "yolo_pair", "sources": ["A", "D"], "weights": [1, 1]},
+    {"name": "AE", "family": "yolo_pair", "sources": ["A", "E"], "weights": [1, 1]},
+    {"name": "BC", "family": "yolo_pair", "sources": ["B", "C"], "weights": [1, 1]},
+    {"name": "ABC", "family": "yolo_multi", "sources": ["A", "B", "C"], "weights": [1, 1, 1]},
+    {"name": "ABCD", "family": "yolo_multi", "sources": ["A", "B", "C", "D"], "weights": [1, 1, 1, 1], "methods": ["wbf", "nms"]},
+    {"name": "ABCDE", "family": "yolo_multi", "sources": ["A", "B", "C", "D", "E"], "weights": [1, 1, 1, 1, 1]},
+    {"name": "AT025", "family": "cross_architecture", "sources": ["A", "T"], "weights": [1, 0.25], "methods": ["wbf", "nms"]},
+    {"name": "AT05", "family": "cross_architecture", "sources": ["A", "T"], "weights": [1, 0.5]},
+    {"name": "ABT025", "family": "cross_architecture", "sources": ["A", "B", "T"], "weights": [1, 1, 0.25], "methods": ["wbf", "nms"]},
+    {"name": "ABT05", "family": "cross_architecture", "sources": ["A", "B", "T"], "weights": [1, 1, 0.5]},
+    {"name": "AR025", "family": "cross_architecture", "sources": ["A", "R"], "weights": [1, 0.25]},
+    {"name": "ABR025", "family": "cross_architecture", "sources": ["A", "B", "R"], "weights": [1, 1, 0.25], "methods": ["wbf", "nms"]}
+  ]
+}
