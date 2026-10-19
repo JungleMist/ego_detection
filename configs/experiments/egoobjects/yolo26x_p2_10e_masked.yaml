@@ -1,0 +1,2 @@
+base: yolo26x_p2_10e_common.yaml
+supervision: federated

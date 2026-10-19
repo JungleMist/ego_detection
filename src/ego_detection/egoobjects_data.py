@@ -65,7 +65,8 @@ def prepare_egoobjects_data(data_root: Path, run_dir: Path) -> dict:
     model_categories = [{"id": index, "name": name}
                         for index, (_, name) in enumerate(COURSE_CATEGORIES)]
     splits = {split: {"images": [], "annotations": [], "categories": model_categories,
-                      "info": {"source": "EgoObjectsV1", "task": "course10"}}
+                      "info": {"source": "EgoObjectsV1", "task": "course10",
+                               "supervision": "egoobjects-federated-v1"}}
               for split in ("train", "val", "test")}
     stats = {split: {key: 0 for key in ("source_images", "source_annotations", "images", "source_boxes",
                                       "clipped_boxes", "dropped_boxes", "duplicate_boxes",
@@ -180,8 +181,18 @@ def prepare_egoobjects_data(data_root: Path, run_dir: Path) -> dict:
             destination.symlink_to(source)
             image_map[str(destination)] = {"image_id": image_id, "split": split, "source": str(source),
                                            "source_url": image["url"], "group_id": image.get("group_id")}
+            # Preserve annotation coverage: absence of a target box is not a verified negative.
+            negative = image.get("neg_category_ids", [])
+            non_exhaustive = image.get("not_exhaustive_category_ids", [])
+            for field, values in (("neg_category_ids", negative),
+                                  ("not_exhaustive_category_ids", non_exhaustive)):
+                if not isinstance(values, list) or any(type(value) is not int for value in values):
+                    raise ValueError(f"image {image_id}: invalid {field}")
             coco["images"].append({"id": image_id, "file_name": relative.as_posix(),
-                                   "width": image["width"], "height": image["height"]})
+                                   "width": image["width"], "height": image["height"],
+                                   "neg_category_ids": sorted({raw_to_model[x] for x in negative if x in raw_to_model}),
+                                   "not_exhaustive_category_ids": sorted(
+                                       {raw_to_model[x] for x in non_exhaustive if x in raw_to_model})})
             rows = []
             for annotation in by_image[image_id]:
                 x, y, w, h = annotation["bbox"]

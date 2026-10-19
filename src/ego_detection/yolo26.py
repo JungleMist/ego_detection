@@ -97,8 +97,14 @@ def load_config(path: Path) -> dict:
 
     config = _load_config_document(path)
     required = {"model", "per_gpu_batch_size", "train", "predict"}
-    if not isinstance(config, dict) or not required <= set(config) or set(config) - required - {"architecture"}:
+    if not isinstance(config, dict) or not required <= set(config) or set(config) - required - {"architecture", "supervision"}:
         raise ValueError("YOLO config requires model, per_gpu_batch_size, train, and predict")
+    supervision = config.get("supervision")
+    if supervision is not None:
+        if supervision not in {"standard", "federated"}:
+            raise ValueError("supervision must be standard or federated")
+        from .federated_yolo import validate_federated_train_options
+        validate_federated_train_options(config["train"])
     model = config["model"]
     if not isinstance(model, str) or not model:
         raise ValueError("model must be a YOLO26 .pt checkpoint")
@@ -147,6 +153,21 @@ def load_config(path: Path) -> dict:
     return config
 
 
+def _checkpoint_detection_metadata(checkpoint: Path) -> dict:
+    """Read a local checkpoint on CPU instead of assuming its detection scales."""
+    from ultralytics import YOLO
+
+    checkpoint = checkpoint.resolve()
+    model = YOLO(str(checkpoint), task="detect")
+    strides = model.model.stride.tolist()
+    if strides not in ([8, 16, 32], [4, 8, 16, 32]):
+        raise ValueError(f"unsupported YOLO26 checkpoint detection strides: {strides}")
+    names = dict(enumerate(model.names)) if isinstance(model.names, list) else model.names
+    return {"path": str(checkpoint), "sha256": file_sha256(checkpoint),
+            "names": names, "detection_strides": [int(value) for value in strides],
+            "architecture": model.model.yaml}
+
+
 def check_yolo_environment(num_gpus: int) -> dict:
     if type(num_gpus) is not int or num_gpus < 1:
         raise ValueError("num_gpus must be positive")
@@ -169,6 +190,8 @@ def prepare_yolo(config_path: Path, run_dir: Path, num_gpus: int, data_root: Pat
                  *, dataset_format: str = "course") -> Path:
     config_path, run_dir, data_root = config_path.resolve(), run_dir.resolve(), data_root.resolve()
     config = load_config(config_path)
+    if config.get("supervision") is not None and dataset_format != "egoobjects-course10":
+        raise ValueError("supervision comparison requires egoobjects-course10 metadata")
     if dataset_format not in {"course", "egoobjects-course10"}:
         raise ValueError(f"unsupported dataset format: {dataset_format}")
     if type(num_gpus) is not int or num_gpus < 1:
@@ -208,6 +231,10 @@ def prepare_yolo(config_path: Path, run_dir: Path, num_gpus: int, data_root: Pat
         # Store the detection scales per run so later analyses can distinguish P2/4
         # experiments from older three-head runs without consulting today's config.
         detection_strides = [4, 8, 16, 32] if architecture_snapshot else [8, 16, 32]
+        if architecture_snapshot is None and not re.fullmatch(r"yolo26[nslmx]\.pt", config["model"]):
+            initialization = _checkpoint_detection_metadata(Path(config["model"]))
+            detection_strides = initialization["detection_strides"]
+            _write_json(run_dir / "initialization_checkpoint.json", initialization)
         p2_enabled = 4 in detection_strides
         (run_dir / "config.yaml").write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
         (run_dir / "command.txt").write_text(invocation() + "\n", encoding="utf-8")
@@ -235,14 +262,19 @@ def prepare_yolo(config_path: Path, run_dir: Path, num_gpus: int, data_root: Pat
                               ("image_map", "image_map.json"),
                               ("category_mapping", "category_mapping.json")):
             _write_json(run_dir / filename, prepared[key])
-        parameters = {"config_source": str(config_path), "data_root": str(metadata_root),
+        parameters = {**({"supervision": config["supervision"],
+                           "validation_protocol": "Ultralytics AP with per-image known-class filtering"}
+                          if config.get("supervision") is not None else {}),
+                      "config_source": str(config_path), "data_root": str(metadata_root),
                       "source_data_root": str(data_root), "dataset_format": dataset_format,
                       "dataset_yaml": prepared["dataset_yaml"], "gpu_count": num_gpus,
                       "per_gpu_batch_size": config["per_gpu_batch_size"],
                       "global_batch_size": config["per_gpu_batch_size"] * num_gpus,
                       "seed": config["train"].get("seed", 0),
                       "dataset_preprocessing": prepared["validation"]["preprocessing"],
-                      "checkpoint_selection": "Ultralytics validation fitness (best.pt), not course AP",
+                      "checkpoint_selection": ("Ultralytics known-class-filtered validation fitness (best.pt)"
+                                               if config.get("supervision") is not None else
+                                               "Ultralytics validation fitness (best.pt), not course AP"),
                       "train": config["train"], "predict": config["predict"], "model": config["model"],
                       "architecture": str(architecture_snapshot) if architecture_snapshot else None,
                       "p2_enabled": p2_enabled, "detection_strides": detection_strides}
@@ -690,12 +722,24 @@ def _train_worker(run_dir: Path, params: dict) -> None:
     if re.fullmatch(r"yolo26[nslmx]\.pt", model_source):
         model_source = cached_pretrained_checkpoint(model_source)
     checkpoint = Path(model_source).resolve()
+    checkpoint_sha = file_sha256(checkpoint)
+    initialization_path = run_dir / "initialization_checkpoint.json"
+    if initialization_path.is_file():
+        initialization = json.loads(initialization_path.read_text(encoding="utf-8"))
+        if (initialization["path"] != str(checkpoint)
+                or initialization["sha256"] != checkpoint_sha):
+            raise ValueError("initialization checkpoint changed after preparation")
     _write_json(run_dir / "pretrained_checkpoint.json", {
-        "path": str(checkpoint), "sha256": hashlib.sha256(checkpoint.read_bytes()).hexdigest()})
+        "path": str(checkpoint), "sha256": checkpoint_sha})
     architecture = params.get("architecture")
     model = YOLO(architecture or str(checkpoint), task="detect")
     devices = list(range(params["gpu_count"]))
-    model.train(**params["train"], **({"pretrained": str(checkpoint)} if architecture else {}),
+    trainer_options = {}
+    if params.get("supervision") is not None:
+        from .federated_yolo import FederatedControlTrainer, FederatedMaskedTrainer
+        trainer_options["trainer"] = (FederatedMaskedTrainer if params["supervision"] == "federated"
+                                      else FederatedControlTrainer)
+    model.train(**trainer_options, **params["train"], **({"pretrained": str(checkpoint)} if architecture else {}),
                 data=params["dataset_yaml"], batch=params["global_batch_size"],
                 device=devices if len(devices) > 1 else devices[0],
                 project=str(run_dir), name="ultralytics", exist_ok=True)

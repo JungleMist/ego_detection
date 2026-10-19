@@ -1,0 +1,37 @@
+variants:
+  - name: conf0001_det100
+    predict:
+      conf: 0.001
+      max_det: 100
+  - name: conf0001_det200
+    predict:
+      conf: 0.001
+      max_det: 200
+  - name: conf0001_det300
+    predict:
+      conf: 0.001
+      max_det: 300
+  - name: conf001_det100
+    predict:
+      conf: 0.01
+      max_det: 100
+  - name: conf001_det200
+    predict:
+      conf: 0.01
+      max_det: 200
+  - name: conf001_det300
+    predict:
+      conf: 0.01
+      max_det: 300
+  - name: conf01_det100
+    predict:
+      conf: 0.1
+      max_det: 100
+  - name: conf01_det200
+    predict:
+      conf: 0.1
+      max_det: 200
+  - name: conf01_det300
+    predict:
+      conf: 0.1
+      max_det: 300

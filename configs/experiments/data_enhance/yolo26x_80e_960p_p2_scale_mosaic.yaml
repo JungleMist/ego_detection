@@ -1,0 +1,4 @@
+base: ../yolo26/yolo26x_80e_960p_p2_musgd_tuned.yaml
+train:
+  scale: 0.3
+  mosaic: 0.5
