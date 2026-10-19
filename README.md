@@ -595,6 +595,34 @@ CUDA_VISIBLE_DEVICES=0,1,2,3 uv run --locked --no-sync python -m ego_detection r
 The root project installs `src/ego_detection` in editable mode. The runner uses
 `torch.distributed.run --nproc_per_node 4` with the NCCL backend for four GPUs.
 `CUDA_VISIBLE_DEVICES` selects physical GPUs; `--gpus` specifies their count.
+
+For Deformable DETR with an effective global batch of 64, use the accumulation
+overlay (four images per GPU):
+
+```bash
+CUDA_VISIBLE_DEVICES=0,1,2,3 uv run --locked --no-sync python -m ego_detection run-baseline \
+  --config configs/experiments/deformable_detr/deformable_detr_r50_tune_adamw_accum64.py --gpus 4
+```
+
+Preparation sets `optim_wrapper.accumulative_counts` to
+`64 / (per_gpu_batch_size * GPU count)`: four steps on four GPUs, two on eight,
+or sixteen on one. A global microbatch that does not divide 64 is rejected.
+MMEngine's `OptimWrapper` handles loss normalization, gradient synchronization,
+clipping and optimizer updates. Its final incomplete accumulation window is
+flushed at the end of training and can have fewer than 64 images; accumulation
+can cross epoch boundaries. The epoch-based LR schedule remains unchanged.
+
+The overlay retains the inherited linear LR policy: AdamW starts at
+`2e-4 * 64 / 32 = 4e-4`, with the existing parameter-wise multipliers.
+[MMEngine 0.10.7's automatic LR scaling](https://github.com/open-mmlab/mmengine/blob/v0.10.7/mmengine/runner/runner.py#L864-L915)
+only considers the microbatch, so preparation resolves scaling once and disables
+it in the generated config. Use `run-baseline` or `prepare` followed by `train`;
+the source overlay requires preparation before invoking MMDetection directly.
+`config.py` saves the resolved accumulation and optimizer settings;
+`parameters.json` and `manifest.json` record `global_batch_size` (per iteration),
+`accumulative_counts`, and `effective_batch_size` (per full optimizer update).
+`parameters.json` also retains `resolved_auto_scale_lr` for the applied factor.
+
 After environment setup, the helper uses the root `.venv` by default:
 
 ```bash

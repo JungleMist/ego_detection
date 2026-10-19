@@ -21,12 +21,86 @@ from ego_detection.runs import new_run_dir, write_record
 from ego_detection.submission import export_submission, validate_submission
 
 
+class GradientAccumulationTests(unittest.TestCase):
+    def config(self, target=64):
+        return dict(effective_batch_size=target, train_dataloader=dict(batch_size=4),
+                    optim_wrapper=dict(optimizer=dict(type="AdamW", lr=2e-4),
+                                       clip_grad=dict(max_norm=0.1, norm_type=2),
+                                       paramwise_cfg=dict(custom_keys={"backbone": dict(lr_mult=0.1)})),
+                    auto_scale_lr=dict(enable=True, base_batch_size=32))
+
+    def test_effective_batch_and_lr_are_independent_of_gpu_count(self):
+        for gpus, counts in ((1, 16), (2, 8), (4, 4), (8, 2), (16, 1)):
+            with self.subTest(gpus=gpus):
+                cfg = self.config()
+                settings = experiment._configure_gradient_accumulation(cfg, gpus)
+                self.assertEqual(settings, dict(per_gpu_batch_size=4, global_batch_size=4 * gpus,
+                                                accumulative_counts=counts, effective_batch_size=64))
+                self.assertEqual(cfg["optim_wrapper"]["accumulative_counts"], counts)
+                if counts > 1:
+                    self.assertFalse(cfg["auto_scale_lr"]["enable"])
+                    self.assertEqual(cfg["resolved_auto_scale_lr"]["factor"], 2)
+                    self.assertEqual(cfg["optim_wrapper"]["optimizer"]["lr"], 4e-4)
+                    # Reusing a resolved snapshot must not scale the LR twice.
+                    experiment._configure_gradient_accumulation(cfg, gpus)
+                    self.assertEqual(cfg["optim_wrapper"]["optimizer"]["lr"], 4e-4)
+                else:
+                    self.assertTrue(cfg["auto_scale_lr"]["enable"])
+                    self.assertEqual(cfg["optim_wrapper"]["optimizer"]["lr"], 2e-4)
+                self.assertEqual(cfg["optim_wrapper"]["clip_grad"]["max_norm"], 0.1)
+                self.assertEqual(cfg["optim_wrapper"]["paramwise_cfg"]["custom_keys"]
+                                 ["backbone"]["lr_mult"], 0.1)
+
+    def test_invalid_batch_target_is_rejected(self):
+        for target, gpus in ((0, 4), (-64, 4), (True, 4), (64.0, 4),
+                             (64, 3), (64, 32)):
+            with self.subTest(target=target, gpus=gpus):
+                with self.assertRaisesRegex(ValueError, "effective_batch_size"):
+                    experiment._configure_gradient_accumulation(self.config(target), gpus)
+
+    def test_invalid_microbatch_and_counts_are_rejected(self):
+        for key, value in (("batch_size", 0), ("batch_size", True), ("batch_size", 4.0),
+                           ("accumulative_counts", 0), ("accumulative_counts", True),
+                           ("accumulative_counts", 2.5)):
+            with self.subTest(key=key, value=value):
+                cfg = self.config()
+                del cfg["effective_batch_size"]
+                container = cfg["train_dataloader"] if key == "batch_size" else cfg["optim_wrapper"]
+                container[key] = value
+                with self.assertRaises(ValueError):
+                    experiment._configure_gradient_accumulation(cfg, 4)
+
+    def test_disabled_lr_scaling_preserves_optimizer_lr(self):
+        cfg = self.config()
+        cfg["auto_scale_lr"]["enable"] = False
+        experiment._configure_gradient_accumulation(cfg, 4)
+        self.assertEqual(cfg["optim_wrapper"]["optimizer"]["lr"], 2e-4)
+        self.assertNotIn("resolved_auto_scale_lr", cfg)
+
+    def test_legacy_config_preserves_lr_scaling_and_no_accumulation(self):
+        cfg = self.config()
+        del cfg["effective_batch_size"]
+        settings = experiment._configure_gradient_accumulation(cfg, 4)
+        self.assertEqual(settings["accumulative_counts"], 1)
+        self.assertEqual(settings["effective_batch_size"], 16)
+        self.assertNotIn("accumulative_counts", cfg["optim_wrapper"])
+        self.assertTrue(cfg["auto_scale_lr"]["enable"])
+        self.assertEqual(cfg["optim_wrapper"]["optimizer"]["lr"], 2e-4)
+
+    def test_explicit_accumulation_counts_work_without_target(self):
+        cfg = self.config()
+        del cfg["effective_batch_size"]
+        cfg["optim_wrapper"]["accumulative_counts"] = 4
+        self.assertEqual(experiment._configure_gradient_accumulation(cfg, 4)["effective_batch_size"], 64)
+        self.assertEqual(cfg["optim_wrapper"]["optimizer"]["lr"], 4e-4)
+
+
 class ConfigLayoutTests(unittest.TestCase):
     def test_mmdetection_base_references_resolve(self):
         root = Path(__file__).resolve().parents[1]
         paths = list((root / "configs/baseline").glob("*.py"))
         paths += list((root / "configs/experiments").rglob("*.py"))
-        self.assertEqual(len(paths), 7)
+        self.assertEqual(len(paths), 8)
         for path in paths:
             with self.subTest(config=path.name):
                 assignments = [node for node in ast.parse(path.read_text()).body
@@ -90,6 +164,62 @@ class ConfigLayoutTests(unittest.TestCase):
 
 @unittest.skipUnless(importlib.util.find_spec("mmengine"), "MMEngine is Linux-only in the root environment")
 class MMDetectionAugmentationConfigTests(unittest.TestCase):
+    def test_accumulated_adamw_matches_full_batches_and_flushes_remainder(self):
+        import copy
+        import torch
+        from mmengine.optim import OptimWrapper
+
+        # Simulate global microbatches of 16: two full updates of 64 images,
+        # then a final partial update of 32 images at the end of training.
+        with torch.random.fork_rng():
+            torch.manual_seed(3407)
+            model = torch.nn.Linear(3, 2)
+            reference = copy.deepcopy(model)
+            inputs, targets = torch.randn(160, 3), torch.randn(160, 2)
+        cfg = GradientAccumulationTests().config()
+        experiment._configure_gradient_accumulation(cfg, 4)
+        lr = cfg["optim_wrapper"]["optimizer"]["lr"]
+        optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
+        expected_optimizer = torch.optim.AdamW(reference.parameters(), lr=lr, weight_decay=1e-4)
+        wrapper = OptimWrapper(optimizer, accumulative_counts=4,
+                               clip_grad=cfg["optim_wrapper"]["clip_grad"])
+        wrapper.initialize_count_status(model, init_counts=0, max_counts=10)
+        for start in range(0, 160, 16):
+            with wrapper.optim_context(model):
+                loss = torch.nn.functional.mse_loss(model(inputs[start:start + 16]),
+                                                    targets[start:start + 16])
+            wrapper.update_params(loss)
+        for start in range(0, 160, 64):
+            expected_optimizer.zero_grad()
+            loss = torch.nn.functional.mse_loss(reference(inputs[start:start + 64]),
+                                                targets[start:start + 64])
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(reference.parameters(), max_norm=0.1)
+            expected_optimizer.step()
+        for actual, expected in zip(model.parameters(), reference.parameters()):
+            torch.testing.assert_close(actual, expected, rtol=1e-6, atol=1e-7)
+        self.assertEqual(int(optimizer.state[model.weight]["step"]), 3)
+
+    def test_deformable_detr_accum64_resolves_and_round_trips(self):
+        from mmengine.config import Config
+
+        root = Path(__file__).resolve().parents[1]
+        path = root / "configs/experiments/deformable_detr/deformable_detr_r50_tune_adamw_accum64.py"
+        cfg = Config.fromfile(str(path), import_custom_modules=False)
+        settings = experiment._configure_gradient_accumulation(cfg, 4)
+        self.assertEqual(settings["effective_batch_size"], 64)
+        self.assertEqual(cfg.optim_wrapper.accumulative_counts, 4)
+        self.assertEqual(cfg.optim_wrapper.optimizer.lr, 4e-4)
+        self.assertEqual(cfg.optim_wrapper.clip_grad.max_norm, 0.1)
+        self.assertEqual(cfg.optim_wrapper.paramwise_cfg.custom_keys.backbone.lr_mult, 0.1)
+        with tempfile.TemporaryDirectory() as directory:
+            snapshot = Path(directory) / "config.py"
+            cfg.dump(str(snapshot))
+            restored = Config.fromfile(str(snapshot), import_custom_modules=False)
+            self.assertEqual(restored.optim_wrapper, cfg.optim_wrapper)
+            self.assertFalse(restored.auto_scale_lr.enable)
+            self.assertEqual(restored.resolved_auto_scale_lr.factor, 2)
+
     def test_all_detector_configs_inherit_common_augmentation(self):
         from mmengine.config import Config
 
@@ -99,7 +229,7 @@ class MMDetectionAugmentationConfigTests(unittest.TestCase):
         paths = (list((root / "configs/baseline").glob("*.py"))
                  + list((root / "configs/experiments/faster_rcnn").glob("*.py"))
                  + list((root / "configs/experiments/deformable_detr").glob("*.py")))
-        self.assertEqual(len(paths), 7)
+        self.assertEqual(len(paths), 8)
         for path in paths:
             with self.subTest(config=path.name):
                 cfg = Config.fromfile(str(path), import_custom_modules=False)
@@ -293,6 +423,36 @@ Average Precision  (AP) @[ IoU=0.75      | area=   all | maxDets=100 ] = 0.800
         config = {"model": {"bbox_head": {"num_classes": 80}}}
         set_head_classes(config, "model.bbox_head.num_classes", 10)
         self.assertEqual(config["model"]["bbox_head"]["num_classes"], 10)
+
+    @unittest.skipUnless(importlib.util.find_spec("mmengine"), "MMEngine is Linux-only in the root environment")
+    def test_prepare_saves_resolved_accumulation_and_lr(self):
+        from mmengine.config import Config
+        from unittest.mock import Mock
+
+        path = (Path(__file__).resolve().parents[1] / "configs/experiments/deformable_detr"
+                / "deformable_detr_r50_tune_adamw_accum64.py")
+        cfg = Config.fromfile(str(path), import_custom_modules=False)
+        run_dir = self.root / "accum-run"
+        with patch.dict(os.environ), \
+             patch("ego_detection.experiment._require_mm", return_value=Mock(fromfile=lambda _: cfg)), \
+             patch("ego_detection.experiment.environment_text", return_value="test\n"), \
+             patch("ego_detection.experiment.subprocess.run") as command:
+            command.return_value.stdout = "test packages\n"
+            prepare(path, run_dir, 4, self.root)
+        for name in ("parameters.json", "manifest.json"):
+            saved = json.loads((run_dir / name).read_text())
+            self.assertEqual(saved["per_gpu_batch_size"], 4)
+            self.assertEqual(saved["global_batch_size"], 16)
+            self.assertEqual(saved["accumulative_counts"], 4)
+            self.assertEqual(saved["effective_batch_size"], 64)
+        parameters = json.loads((run_dir / "parameters.json").read_text())
+        self.assertEqual(parameters["optimizer"]["lr"], 4e-4)
+        self.assertEqual(parameters["resolved_auto_scale_lr"]["factor"], 2)
+        self.assertFalse(parameters["auto_scale_lr"]["enable"])
+        snapshot = Config.fromfile(str(run_dir / "config.py"), import_custom_modules=False)
+        self.assertEqual(snapshot.optim_wrapper.accumulative_counts, 4)
+        self.assertEqual(snapshot.optim_wrapper.optimizer.lr, 4e-4)
+        self.assertFalse(snapshot.auto_scale_lr.enable)
 
     def test_baseline_sets_cublas_workspace_before_cuda_preflight(self):
         with patch.dict(os.environ):

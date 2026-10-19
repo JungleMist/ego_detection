@@ -150,6 +150,43 @@ def set_head_classes(config: dict, path: str, count: int) -> None:
     target[keys[-1]] = count
 
 
+def _configure_gradient_accumulation(config: dict, num_gpus: int) -> dict:
+    """Resolve an effective batch target and MMEngine's microbatch-only LR scaling."""
+    batch_size = config["train_dataloader"]["batch_size"]
+    for name, value in (("num_gpus", num_gpus), ("train_dataloader.batch_size", batch_size)):
+        if type(value) is not int or value < 1:
+            raise ValueError(f"{name} must be a positive integer")
+    global_batch_size = num_gpus * batch_size
+    wrapper = config["optim_wrapper"]
+    target = config.get("effective_batch_size")
+    if target is not None:
+        if type(target) is not int or target < 1:
+            raise ValueError("effective_batch_size must be a positive integer")
+        if target % global_batch_size or target < global_batch_size:
+            raise ValueError("effective_batch_size must be a positive multiple of "
+                             f"global batch size ({global_batch_size})")
+        wrapper["accumulative_counts"] = target // global_batch_size
+    counts = wrapper.get("accumulative_counts", 1)
+    if type(counts) is not int or counts < 1:
+        raise ValueError("optim_wrapper.accumulative_counts must be a positive integer")
+    effective_batch_size = global_batch_size * counts
+    auto_scale_lr = config.get("auto_scale_lr", {})
+    if counts > 1 and auto_scale_lr.get("enable", False):
+        base_batch_size = auto_scale_lr.get("base_batch_size")
+        if type(base_batch_size) not in (int, float) or not 0 < base_batch_size < float("inf"):
+            raise ValueError("auto_scale_lr.base_batch_size must be positive and finite")
+        factor = effective_batch_size / base_batch_size
+        wrapper["optimizer"]["lr"] *= factor
+        # Runner.scale_lr ignores accumulative_counts; resolve scaling once here,
+        # before optimizer construction applies the parameter-wise multipliers.
+        config["resolved_auto_scale_lr"] = dict(
+            base_batch_size=base_batch_size, effective_batch_size=effective_batch_size,
+            factor=factor)
+        auto_scale_lr["enable"] = False
+    return dict(per_gpu_batch_size=batch_size, global_batch_size=global_batch_size,
+                accumulative_counts=counts, effective_batch_size=effective_batch_size)
+
+
 def prepare(config_path: Path, run_dir: Path, num_gpus: int, data_root: Path = DATA_ROOT) -> Path:
     if num_gpus < 1:
         raise ValueError("num_gpus must be positive")
@@ -168,6 +205,7 @@ def prepare(config_path: Path, run_dir: Path, num_gpus: int, data_root: Path = D
         raise ValueError(f"dataset validation failed: {report['errors'][:5]}")
     Config = _require_mm()
     cfg = Config.fromfile(str(config_path))
+    batch_settings = _configure_gradient_accumulation(cfg, num_gpus)
     if cfg.get("randomness", {}).get("deterministic", False):
         _configure_cublas_workspace()
     category_names = tuple(item["name"] for item in report["categories"])
@@ -215,10 +253,11 @@ def prepare(config_path: Path, run_dir: Path, num_gpus: int, data_root: Path = D
                   "cublas_workspace_config": os.environ.get("CUBLAS_WORKSPACE_CONFIG"),
                   "torch_force_no_weights_only_load": os.environ.get(CHECKPOINT_LOAD_ENV),
                   "max_epochs": cfg.train_cfg.max_epochs,
-                  "per_gpu_batch_size": cfg.train_dataloader.batch_size,
-                  "global_batch_size": num_gpus * cfg.train_dataloader.batch_size,
+                  **batch_settings,
                   "train_num_workers": cfg.train_dataloader.num_workers,
                   "optimizer": dict(cfg.optim_wrapper.optimizer),
+                  "auto_scale_lr": dict(cfg.get("auto_scale_lr", {})),
+                  "resolved_auto_scale_lr": cfg.get("resolved_auto_scale_lr"),
                   "param_scheduler": cfg.param_scheduler}
     _write_json(run_dir / "parameters.json", parameters)
     manifest = {"experiment_id": run_dir.name, "stage": "baseline", "model": config_path.stem,
@@ -231,8 +270,7 @@ def prepare(config_path: Path, run_dir: Path, num_gpus: int, data_root: Path = D
                             "test": str(data_root / "test.json")},
                 "dataset_preprocessing": report["preprocessing"],
                 "source_train": str(data_root / "train.json"), "dropped_train_annotation_ids": dropped,
-                "gpu_count": num_gpus, "per_gpu_batch_size": cfg.train_dataloader.batch_size,
-                "global_batch_size": num_gpus * cfg.train_dataloader.batch_size, "status": "prepared"}
+                "gpu_count": num_gpus, **batch_settings, "status": "prepared"}
     _write_json(run_dir / "manifest.json", manifest)
     return run_dir
 
