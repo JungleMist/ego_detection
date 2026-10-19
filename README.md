@@ -514,7 +514,7 @@ HTML gallery visually before starting a full training run.
 
 ## Shared MMDetection training augmentation
 
-Both Python baseline configs and five experiment variants inherit
+Both Python baseline configs and their experiment variants inherit
 `configs/baseline/_base_/yolo26_augmentation.py` through the Faster R-CNN R50 or
 Deformable DETR R50 config. This replaces their training pipeline with
 640 x 640 inputs, cached Mosaic (probability 1.0), centered scale changes
@@ -531,10 +531,18 @@ both the Mosaic cache warmup and the final single-image stage;
 
 Cached Mosaic samples from a worker-local cache (20 images, with four warmup
 samples), so this is a corresponding augmentation recipe rather than an
-identical Ultralytics pipeline. Validation/test resizing remains (1333, 800),
-and each detector retains its own pixel normalization, optimizer, and
-schedule. Run configs snapshot the inherited pipeline and hook. Source
-data and YOLO26 YAML configs are unchanged. This changes the training recipe
+identical Ultralytics pipeline. Deformable DETR validation/test use the same
+deterministic resize and padding as training: keep the aspect ratio, resize
+within 640 x 640, then pad to a 640 x 640 canvas with pixel value 114.
+`img_shape` describes the full square canvas; `ori_shape` and `scale_factor`
+preserve original-image coordinate restoration. Validation loads annotations;
+unlabeled test inference does not. Random training augmentation is excluded.
+All Deformable DETR variants inherit this evaluation pipeline from the R50
+baseline. Faster R-CNN validation/test resizing remains (1333, 800).
+Each detector retains its own pixel normalization, optimizer, and schedule.
+Run configs snapshot the inherited pipeline and hook. Existing run snapshots
+keep their saved preprocessing; changing source configs does not update them.
+Source data and YOLO26 YAML configs are unchanged. This changes the training recipe
 of existing MMDetection configs; compare with prior runs using their saved
 `config.py`, and assess any accuracy gain with the course validation AP.
 

@@ -238,12 +238,24 @@ class MMDetectionAugmentationConfigTests(unittest.TestCase):
                 self.assertEqual(cfg.custom_hooks, shared.custom_hooks)
                 self.assertEqual(cfg.custom_imports, shared.custom_imports)
                 for split in ("val", "test"):
-                    types = [item.type for item in cfg[f"{split}_dataloader"].dataset.pipeline]
+                    pipeline = cfg[f"{split}_dataloader"].dataset.pipeline
+                    types = [item.type for item in pipeline]
                     self.assertNotIn("CachedMosaic", types)
                     self.assertNotIn("YOLO26HSVRandomAug", types)
-                    resize = next(item for item in cfg[f"{split}_dataloader"].dataset.pipeline
-                                  if item.type == "Resize")
-                    self.assertEqual(resize.scale, (1333, 800))
+                    resize = next(item for item in pipeline if item.type == "Resize")
+                    if cfg.model.type == "DeformableDETR":
+                        expected_types = ["LoadImageFromFile"]
+                        if split == "val":
+                            expected_types.append("LoadAnnotations")
+                        expected_types += ["Resize", "Pad", "PackDetInputs"]
+                        self.assertEqual(types, expected_types)
+                        self.assertEqual(resize, shared.yolo26_load_pipeline[2])
+                        self.assertEqual(pipeline[-2], shared.yolo26_load_pipeline[3])
+                        self.assertEqual(pipeline[-1].meta_keys,
+                                         ("img_id", "img_path", "ori_shape", "img_shape", "scale_factor"))
+                        self.assertEqual(pipeline, cfg[f"{split}_pipeline"])
+                    else:
+                        self.assertEqual(resize.scale, (1333, 800))
                 self.assertEqual(cfg.model.data_preprocessor.mean, [123.675, 116.28, 103.53])
                 self.assertEqual(cfg.train_cfg.max_epochs, 50 if "detr" in path.stem else 20)
                 with tempfile.TemporaryDirectory() as temporary:
@@ -252,11 +264,57 @@ class MMDetectionAugmentationConfigTests(unittest.TestCase):
                     restored = Config.fromfile(str(snapshot), import_custom_modules=False)
                     self.assertEqual(restored.train_dataloader.dataset.pipeline,
                                      cfg.train_dataloader.dataset.pipeline)
+                    self.assertEqual(restored.val_dataloader.dataset.pipeline,
+                                     cfg.val_dataloader.dataset.pipeline)
+                    self.assertEqual(restored.test_dataloader.dataset.pipeline,
+                                     cfg.test_dataloader.dataset.pipeline)
                     self.assertEqual(restored.custom_hooks, cfg.custom_hooks)
 
 
 @unittest.skipUnless(importlib.util.find_spec("mmdet"), "MMDetection is Linux-only in the root environment")
 class MMDetectionAugmentationTests(unittest.TestCase):
+    def test_deformable_detr_eval_preserves_square_canvas_and_original_coordinates(self):
+        import numpy as np
+        from mmcv.transforms import Compose
+        from mmengine.config import Config
+        from mmengine.registry import init_default_scope
+        import ego_detection.mm_augmentation  # Register dataset transforms.
+
+        root = Path(__file__).resolve().parents[1]
+        cfg = Config.fromfile(str(root / "configs/baseline/deformable_detr_r50.py"))
+        init_default_scope("mmdet")
+        with tempfile.TemporaryDirectory() as directory:
+            for height, width in ((480, 852), (852, 480)):
+                path = Path(directory) / f"{height}x{width}.png"
+                Image.new("RGB", (width, height), (80, 80, 80)).save(path)
+                for split in ("val", "test"):
+                    with self.subTest(shape=(height, width), split=split):
+                        sample = dict(img_id=1, img_path=str(path))
+                        original_box = np.array([[20, 40, 180, 240]], dtype=np.float32)
+                        if split == "val":
+                            sample["instances"] = [dict(bbox=original_box[0].tolist(),
+                                                        bbox_label=0, ignore_flag=0)]
+                        pipeline = Compose(cfg[f"{split}_dataloader"].dataset.pipeline)
+                        result = pipeline(sample)
+                        self.assertEqual(tuple(result["inputs"].shape), (3, 640, 640))
+                        # Bottom-right lies in padding for both portrait and landscape.
+                        self.assertEqual(result["inputs"][:, -1, -1].tolist(), [114, 114, 114])
+                        meta = result["data_samples"].metainfo
+                        self.assertEqual(meta["img_shape"], (640, 640))
+                        self.assertEqual(meta["ori_shape"], (height, width))
+                        scale_x, scale_y = meta["scale_factor"]
+                        self.assertAlmostEqual(max(scale_x * width, scale_y * height), 640)
+                        if split == "val":
+                            # Exercise DETR's actual canvas normalization and inverse
+                            # resize convention on boxes transformed by the pipeline.
+                            boxes = result["data_samples"].gt_instances.bboxes.numpy()
+                            scale = np.array([scale_x, scale_y, scale_x, scale_y])
+                            canvas = np.array([640, 640, 640, 640])
+                            restored = (boxes / canvas) * canvas / scale
+                            np.testing.assert_allclose(restored, original_box, atol=1e-4)
+                        else:
+                            self.assertEqual(len(result["data_samples"].gt_instances), 0)
+
     def test_training_pipeline_handles_cache_warmup_mosaic_and_empty_boxes(self):
         import copy
         import numpy as np
