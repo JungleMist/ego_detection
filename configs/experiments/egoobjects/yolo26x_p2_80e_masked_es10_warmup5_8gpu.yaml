@@ -1,0 +1,2 @@
+base: yolo26x_p2_80e_masked_es10_warmup5.yaml
+per_gpu_batch_size: 2
