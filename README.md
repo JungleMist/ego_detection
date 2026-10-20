@@ -651,6 +651,12 @@ use this only with checkpoints from trusted sources.
 
 ### Output and traceability
 
+`run-baseline` explicitly uses `checkpoints/best.pth` for both validation and
+test inference, so `logs/metrics.json`, the returned metrics, and `submission.csv`
+correspond to the same weights. `manifest.json` records the actual checkpoint
+for each inference split. For older runs, check `infer_val_checkpoint` and
+`infer_test_checkpoint` before associating validation metrics with a submission.
+
 By default, each command that creates an artifact uses local host time and a
 separate pipeline folder:
 

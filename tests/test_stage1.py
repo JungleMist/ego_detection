@@ -584,7 +584,7 @@ Average Precision  (AP) @[ IoU=0.75      | area=   all | maxDets=100 ] = 0.800
         self.assertEqual(manifest["history"][-1]["status"], "completed")
         self.assertIn("finished_at", manifest)
 
-    def test_baseline_uses_best_checkpoint_for_test_inference(self):
+    def test_baseline_uses_same_best_checkpoint_for_validation_and_submission(self):
         run_dir = self.root / "run"
         with patch("ego_detection.experiment.check_training_environment"), \
              patch("ego_detection.experiment.prepare"), \
@@ -597,8 +597,9 @@ Average Precision  (AP) @[ IoU=0.75      | area=   all | maxDets=100 ] = 0.800
 
         self.assertEqual(inference.call_count, 2)
         self.assertEqual(inference.call_args_list[0].args, (run_dir, "val"))
-        self.assertEqual(inference.call_args_list[0].kwargs, {})
-        inference.assert_called_with(run_dir, "test", checkpoint=run_dir / "checkpoints/best.pth")
+        best_checkpoint = run_dir / "checkpoints/best.pth"
+        self.assertEqual(inference.call_args_list[0].kwargs, {"checkpoint": best_checkpoint})
+        inference.assert_called_with(run_dir, "test", checkpoint=best_checkpoint)
 
     def test_submission_contains_every_test_image(self):
         metadata = self.root / "test.json"
