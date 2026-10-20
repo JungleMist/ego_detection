@@ -1380,6 +1380,53 @@ class Yolo26Tests(unittest.TestCase):
                 infer_yolo(self.run, "test", predict_overrides={"imgsz": 0})
             check.assert_not_called()
 
+    def test_yolo_train_inference_is_isolated_and_preserves_source_run(self):
+        from ego_detection.yolo26 import infer_yolo
+
+        self.prepare()
+        checkpoint = self.run / "checkpoints/best.pt"
+        checkpoint.write_bytes(b"best")
+        before = {name: (self.run/name).read_bytes() for name in ("manifest.json", "parameters.json")}
+        out = self.root / "train-diagnostics"
+        detection = {"names": {0: "pillow", 1: "box"}, "detection_strides": [4,8,16,32]}
+        def worker(command, log_path, cwd):
+            self.assertEqual(command[command.index("--split")+1], "train")
+            self.assertEqual(Path(command[command.index("--output-dir")+1]), out)
+            (out/"predictions/train.bbox.json").write_text("[]")
+            log_path.write_text("inference only")
+        with patch("ego_detection.yolo26.check_yolo_environment"), \
+             patch("ego_detection.yolo26._checkpoint_detection_metadata", return_value=detection), \
+             patch("ego_detection.yolo26._run_logged", side_effect=worker):
+            result = infer_yolo(self.run, "train", out_dir=out)
+        self.assertEqual(result, out/"predictions/train.bbox.json")
+        self.assertTrue(all((self.run/name).read_bytes()==content for name,content in before.items()))
+        self.assertEqual(json.loads((out/"manifest.json").read_text())["status"], "completed")
+        with self.assertRaisesRegex(ValueError, "independent"):
+            infer_yolo(self.run, "train")
+        with self.assertRaises(FileExistsError):
+            infer_yolo(self.run, "train", out_dir=out)
+
+    def test_yolo_isolated_inference_rejects_stale_metadata_and_bad_output(self):
+        from ego_detection.yolo26 import infer_yolo
+
+        self.prepare()
+        (self.run/"checkpoints/best.pt").write_bytes(b"best")
+        with self.assertRaisesRegex(ValueError, "outside"):
+            infer_yolo(self.run, "train", out_dir=self.run/"new-output")
+        metadata=self.data/"train.json"
+        metadata.write_text(metadata.read_text()+"\n")
+        with self.assertRaisesRegex(ValueError, "fingerprint"):
+            infer_yolo(self.run, "train", out_dir=self.root/"stale")
+        self.assertFalse((self.root/"stale").exists())
+
+    def test_yolo_train_inference_cli_passes_independent_output(self):
+        out = self.root/"independent"
+        with patch.object(sys, "argv", ["ego-detection", "infer-yolo26", "--run-dir", str(self.run),
+                                         "--split", "train", "--out-dir", str(out)]), \
+             patch("ego_detection.yolo26.infer_yolo") as inference, patch("builtins.print"):
+            main()
+        inference.assert_called_once_with(self.run, "train", None, {}, out_dir=out)
+
     def test_yolo_pipeline_exports_real_submission_and_records_failure(self):
         from ego_detection.yolo26 import run_yolo
 

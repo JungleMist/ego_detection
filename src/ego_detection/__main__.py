@@ -130,8 +130,10 @@ def main() -> None:
         "infer-yolo26", epilog="Override saved prediction settings with --predict.KEY=VALUE "
         "(for example, --predict.imgsz=1280).")
     yolo_inference.add_argument("--run-dir", type=Path, required=True)
-    yolo_inference.add_argument("--split", choices=("val", "test"), required=True)
+    yolo_inference.add_argument("--split", choices=("train", "val", "test"), required=True)
     yolo_inference.add_argument("--checkpoint", type=Path)
+    yolo_inference.add_argument("--out-dir", type=Path,
+                                help="independent inference output; required for training-set diagnostics")
     yolo_submission = sub.add_parser(
         "submit-yolo26", help="infer competition test images with best.pt and export submission.csv",
         epilog="Override saved prediction settings with --predict.KEY=VALUE.")
@@ -253,7 +255,10 @@ def main() -> None:
         elif args.command == "train-yolo26":
             print(train_yolo(args.run_dir, args.gpus))
         elif args.command == "infer-yolo26":
-            if predict_overrides:
+            if args.out_dir is not None:
+                print(infer_yolo(args.run_dir, args.split, args.checkpoint, predict_overrides,
+                                 out_dir=args.out_dir))
+            elif predict_overrides:
                 print(infer_yolo(args.run_dir, args.split, args.checkpoint, predict_overrides))
             else:
                 print(infer_yolo(args.run_dir, args.split, args.checkpoint))
