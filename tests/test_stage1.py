@@ -95,12 +95,92 @@ class GradientAccumulationTests(unittest.TestCase):
         self.assertEqual(cfg["optim_wrapper"]["optimizer"]["lr"], 4e-4)
 
 
+@unittest.skipUnless(importlib.util.find_spec("mmengine"), "MMEngine is Linux-only")
+class MuSGDTests(unittest.TestCase):
+    def test_muon_split_preserves_parameter_options_and_optimizer_state(self):
+        import torch
+        from ego_detection.mm_optim import MMDetectionMuSGD
+
+        weight = torch.nn.Parameter(torch.randn(4, 3))
+        bias = torch.nn.Parameter(torch.randn(4))
+        conv = torch.nn.Parameter(torch.randn(3, 2, 3, 3))
+        norm = torch.nn.Parameter(torch.ones(3))
+        groups = [dict(params=[weight, bias], lr=0.001, weight_decay=0.0002),
+                  dict(params=[conv, norm], lr=0.01, weight_decay=0.0001)]
+        optimizer = MMDetectionMuSGD(groups)
+        flags = {id(p): (g["use_muon"], g["lr"], g["weight_decay"])
+                 for g in optimizer.param_groups for p in g["params"]}
+        self.assertEqual(flags[id(weight)], (True, 0.001, 0.0002))
+        self.assertEqual(flags[id(bias)], (False, 0.001, 0.0002))
+        self.assertEqual(flags[id(conv)], (True, 0.01, 0.0001))
+        self.assertEqual(flags[id(norm)], (False, 0.01, 0.0001))
+        before = [p.detach().clone() for p in (weight, bias, conv, norm)]
+        for p in (weight, bias, conv, norm):
+            p.grad = torch.ones_like(p)
+        optimizer.step()
+        for p, previous in zip((weight, bias, conv, norm), before):
+            self.assertTrue(torch.isfinite(p).all())
+            self.assertFalse(torch.equal(p, previous))
+            self.assertEqual("momentum_buffer_SGD" in optimizer.state[p], p.ndim in (2, 4))
+        state = optimizer.state_dict()
+        restored = MMDetectionMuSGD(groups)
+        restored.load_state_dict(state)
+        self.assertEqual(len(restored.state), 4)
+        self.assertEqual([g["use_muon"] for g in restored.param_groups], [True, False, True, False])
+
+    def test_mmengine_constructor_retains_backbone_lr_and_accumulation(self):
+        import torch
+        from mmengine.optim import build_optim_wrapper
+        import ego_detection.mm_optim
+
+        model = torch.nn.Module()
+        model.backbone = torch.nn.Linear(3, 4)
+        model.head = torch.nn.Linear(4, 2)
+        wrapper = build_optim_wrapper(model, dict(
+            optimizer=dict(type="MMDetectionMuSGD", lr=0.01), accumulative_counts=2,
+            paramwise_cfg=dict(custom_keys={"backbone": dict(lr_mult=0.1)})))
+        settings = {id(p): (g["lr"], g["use_muon"])
+                    for g in wrapper.optimizer.param_groups for p in g["params"]}
+        self.assertEqual(settings[id(model.backbone.weight)], (0.001, True))
+        self.assertEqual(settings[id(model.backbone.bias)], (0.001, False))
+        self.assertEqual(settings[id(model.head.weight)], (0.01, True))
+        self.assertEqual(settings[id(model.head.bias)], (0.01, False))
+        self.assertEqual(wrapper._accumulative_counts, 2)
+
+
+class MMDetectionComparisonQueueTests(unittest.TestCase):
+    def test_completed_run_requires_full_budget_and_same_checkpoint(self):
+        script = Path(__file__).resolve().parents[1] / "scripts/run_mmdet_optimizer_comparison.py"
+        specification = importlib.util.spec_from_file_location("mmdet_comparison", script)
+        module = importlib.util.module_from_spec(specification)
+        specification.loader.exec_module(module)
+        with tempfile.TemporaryDirectory() as temporary:
+            run = Path(temporary)
+            (run / "logs").mkdir()
+            best = run / "best.pth"
+            best.write_bytes(b"checkpoint")
+            manifest = dict(status="completed", infer_val_checkpoint=str(best), infer_test_checkpoint=str(best))
+            (run / "manifest.json").write_text(json.dumps(manifest))
+            metrics = {"bbox_mAP_50_95": 0.659}
+            (run / "logs/metrics.json").write_text(json.dumps(metrics))
+            log = run / "logs/train.log"
+            log.write_text("".join(f"Epoch(val) [{i}][125/125] coco/bbox_mAP: 0.659\n" for i in range(1, 25)))
+            with self.assertRaisesRegex(RuntimeError, "80 validation epochs"):
+                module.validate_completed_run(run)
+            log.write_text("".join(f"Epoch(val) [{i}][125/125] coco/bbox_mAP: 0.659\n" for i in range(1, 81)))
+            self.assertEqual(module.validate_completed_run(run), metrics)
+            manifest["infer_test_checkpoint"] = str(run / "other.pth")
+            (run / "manifest.json").write_text(json.dumps(manifest))
+            with self.assertRaisesRegex(RuntimeError, "weights differ"):
+                module.validate_completed_run(run)
+
+
 class ConfigLayoutTests(unittest.TestCase):
     def test_mmdetection_base_references_resolve(self):
         root = Path(__file__).resolve().parents[1]
         paths = list((root / "configs/baseline").glob("*.py"))
         paths += list((root / "configs/experiments").rglob("*.py"))
-        self.assertEqual(len(paths), 10)
+        self.assertEqual(len(paths), 14)
         for path in paths:
             with self.subTest(config=path.name):
                 assignments = [node for node in ast.parse(path.read_text()).body
@@ -310,6 +390,37 @@ class MMDetectionAugmentationConfigTests(unittest.TestCase):
         self.assertIsNone(control.load_from)
         self.assertFalse(control.resume)
 
+    def test_fixed_80e_optimizer_configs_preserve_matched_training(self):
+        from mmengine.config import Config
+
+        root = Path(__file__).resolve().parents[1] / "configs/experiments"
+        for family, stem in (("deformable_detr", "deformable_detr_r50"),
+                             ("faster_rcnn", "faster_rcnn_r50_fpn_giou")):
+            historical = Config.fromfile(str(root / family / f"{stem}_adamw_80e_960p_accum64_es5_aug.py"),
+                                         import_custom_modules=False)
+            configs = [Config.fromfile(str(root / family / f"{stem}_{optimizer}_80e_960p_accum64_aug.py"),
+                                       import_custom_modules=False) for optimizer in ("adamw", "musgd")]
+            for cfg in configs:
+                for key in ("model", "train_dataloader", "val_dataloader", "test_dataloader",
+                            "randomness", "param_scheduler", "train_cfg", "default_hooks"):
+                    self.assertEqual(cfg[key], historical[key], (family, key))
+                self.assertEqual([hook.type for hook in cfg.custom_hooks], ["CloseMosaicHook"])
+                self.assertEqual(cfg.custom_hooks[0], historical.custom_hooks[0])
+                self.assertEqual(cfg.train_cfg.max_epochs, 80)
+                self.assertIsNone(cfg.load_from)
+                self.assertFalse(cfg.resume)
+                settings = experiment._configure_gradient_accumulation(cfg, 8)
+                self.assertEqual(settings["effective_batch_size"], 64)
+                self.assertEqual(settings["accumulative_counts"], 2)
+                self.assertFalse(cfg.auto_scale_lr.enable)
+            adam, musgd = configs
+            self.assertEqual(adam.optim_wrapper.optimizer.lr, 4e-4)
+            self.assertEqual(musgd.optim_wrapper.optimizer.lr, 0.01)
+            self.assertEqual(musgd.optim_wrapper.optimizer.type, "MMDetectionMuSGD")
+            self.assertEqual(musgd.optim_wrapper.optimizer.momentum, 0.9)
+            self.assertEqual(musgd.optim_wrapper.clip_grad, adam.optim_wrapper.clip_grad)
+            self.assertEqual(musgd.optim_wrapper.paramwise_cfg, adam.optim_wrapper.paramwise_cfg)
+
     def test_deformable_detr_80e_early_stopping_semantics(self):
         from mmengine.config import Config
         from mmengine.hooks import EarlyStoppingHook
@@ -347,11 +458,10 @@ class MMDetectionAugmentationConfigTests(unittest.TestCase):
         paths = (list((root / "configs/baseline").glob("*.py"))
                  + list((root / "configs/experiments/faster_rcnn").glob("*.py"))
                  + list((root / "configs/experiments/deformable_detr").glob("*.py")))
-        self.assertEqual(len(paths), 10)
+        self.assertEqual(len(paths), 14)
         for path in paths:
             # The 960/80e experiments have dedicated assertions.
-            if path.name in {"deformable_detr_r50_adamw_80e_960p_accum64_es5_aug.py",
-                             "faster_rcnn_r50_fpn_giou_adamw_80e_960p_accum64_es5_aug.py"}:
+            if path.name.endswith(("_80e_960p_accum64_es5_aug.py", "_80e_960p_accum64_aug.py")):
                 continue
             with self.subTest(config=path.name):
                 cfg = Config.fromfile(str(path), import_custom_modules=False)

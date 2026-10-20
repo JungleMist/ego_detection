@@ -649,6 +649,35 @@ The runner also sets `TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1` for MMEngine checkpoin
 loading because MMEngine 0.10.x checkpoints contain `HistoryBuffer` objects;
 use this only with checkpoints from trusted sources.
 
+### Fixed 80-epoch AdamW and MuSGD comparison
+
+Run the four matched MMDetection experiments sequentially on the Linux training host:
+
+```bash
+uv run --no-sync python scripts/run_mmdet_optimizer_comparison.py \
+  --output-root outputs/20261020/fixed80_adamw_musgd_comparison \
+  --gpus 8 --devices 0,1,2,3,4,5,6,7
+```
+
+The order is Deformable DETR AdamW, Faster R-CNN AdamW, Deformable DETR MuSGD,
+and Faster R-CNN MuSGD. Each experiment starts from its ImageNet backbone,
+uses effective batch 64 (8 GPUs x 4 images x 2 accumulation), and runs 80 epochs
+without early stopping. LR decays at epoch 64 and Mosaic closes for epochs 76-80.
+The historical `_es5_aug.py` configurations retain their original behavior.
+
+AdamW resolves to LR `4e-4`; MuSGD resolves to LR `0.01`, momentum `0.9`,
+Nesterov enabled, and blend `muon=0.2, sgd=1.0`. The MuSGD adapter uses the
+pinned Ultralytics implementation, enables Muon for 2D/4D tensors, and keeps
+other tensors on SGD while preserving MMEngine LR multipliers. Weight decay,
+gradient clipping, augmentation, seeds, and data are shared. Different optimizer
+learning rates make this a comparison of explicit optimizer recipes.
+
+The runner freezes resolved configs, validates all four datasets before launch,
+and records code hashes, run paths, commands, PIDs, and results in `status.json`.
+It waits for idle GPUs, runs one experiment at a time, and stops the sequence on
+failure, an incomplete 80-epoch run, or mismatched validation/submission weights.
+`01_runner.log` through `04_runner.log` capture each complete pipeline.
+
 ### Output and traceability
 
 `run-baseline` explicitly uses `checkpoints/best.pth` for both validation and
