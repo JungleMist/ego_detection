@@ -100,7 +100,7 @@ class ConfigLayoutTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         paths = list((root / "configs/baseline").glob("*.py"))
         paths += list((root / "configs/experiments").rglob("*.py"))
-        self.assertEqual(len(paths), 8)
+        self.assertEqual(len(paths), 10)
         for path in paths:
             with self.subTest(config=path.name):
                 assignments = [node for node in ast.parse(path.read_text()).body
@@ -226,6 +226,118 @@ class MMDetectionAugmentationConfigTests(unittest.TestCase):
             self.assertFalse(restored.auto_scale_lr.enable)
             self.assertEqual(restored.resolved_auto_scale_lr.factor, 2)
 
+    def test_deformable_detr_80e_960_config_and_snapshot(self):
+        from mmengine.config import Config
+
+        root = Path(__file__).resolve().parents[1]
+        folder = root / "configs/experiments/deformable_detr"
+        cfg = Config.fromfile(str(folder / "deformable_detr_r50_adamw_80e_960p_accum64_es5_aug.py"),
+                              import_custom_modules=False)
+        baseline = Config.fromfile(str(folder / "deformable_detr_r50_tune_adamw_accum64.py"),
+                                   import_custom_modules=False)
+        self.assertEqual(cfg.model, baseline.model)
+        self.assertEqual(cfg.optim_wrapper, baseline.optim_wrapper)
+        self.assertEqual(cfg.randomness.seed, 3407)
+        self.assertIsNone(cfg.load_from)
+        self.assertFalse(cfg.resume)
+        self.assertEqual((cfg.max_epochs, cfg.train_cfg.max_epochs, cfg.train_cfg.val_interval), (80, 80, 1))
+        self.assertEqual(cfg.param_scheduler[0].milestones, [64])
+        self.assertEqual((cfg.param_scheduler[0].end, cfg.param_scheduler[0].gamma), (80, 0.1))
+        self.assertEqual(cfg.train_dataloader.batch_size, 4)
+        settings = experiment._configure_gradient_accumulation(cfg, 8)
+        self.assertEqual((settings["global_batch_size"], settings["accumulative_counts"],
+                          settings["effective_batch_size"]), (32, 2, 64))
+        self.assertEqual(cfg.optim_wrapper.optimizer.lr, 4e-4)
+        self.assertFalse(cfg.auto_scale_lr.enable)
+        self.assertEqual([hook.type for hook in cfg.custom_hooks], ["CloseMosaicHook", "EarlyStoppingHook"])
+        self.assertEqual(cfg.custom_hooks[0].num_last_epochs, 5)
+        self.assertEqual(cfg.custom_hooks[0].switch_pipeline, cfg.final_train_pipeline)
+        self.assertEqual(cfg.final_train_pipeline,
+                         [t for t in cfg.train_pipeline if t.type != "CachedMosaic"])
+        for pipeline in (cfg.train_pipeline, cfg.final_train_pipeline):
+            resize = next(t for t in pipeline if t.type == "Resize")
+            pad = next(t for t in pipeline if t.type == "Pad")
+            affine = next(t for t in pipeline if t.type == "YOLO26RandomAffine")
+            cutout = next(t for t in pipeline if t.type == "CutOut")
+            self.assertEqual((resize.scale, pad.size, affine.output_size), ((960, 960),) * 3)
+            self.assertEqual(pad.pad_val.img, (114, 114, 114))
+            self.assertEqual((affine.max_rotate_degree, affine.max_shear_degree), (5.0, 2.0))
+            self.assertEqual(cutout.n_holes, (0, 1))
+            self.assertEqual(cutout.cutout_shape, [(48, 48), (72, 72), (96, 96)])
+        self.assertEqual(next(t for t in cfg.train_pipeline if t.type == "CachedMosaic").img_scale,
+                         (960, 960))
+        for split in ("val", "test"):
+            pipeline = cfg[f"{split}_dataloader"].dataset.pipeline
+            expected = ["LoadImageFromFile"] + (["LoadAnnotations"] if split == "val" else [])
+            self.assertEqual([t.type for t in pipeline], expected + ["Resize", "Pad", "PackDetInputs"])
+            self.assertEqual(next(t for t in pipeline if t.type == "Resize").scale, (960, 960))
+            self.assertEqual(next(t for t in pipeline if t.type == "Pad").size, (960, 960))
+        with tempfile.TemporaryDirectory() as temporary:
+            snapshot = Path(temporary) / "config.py"
+            cfg.dump(str(snapshot))
+            restored = Config.fromfile(str(snapshot), import_custom_modules=False)
+            for key in ("train_pipeline", "val_pipeline", "test_pipeline", "custom_hooks", "optim_wrapper"):
+                self.assertEqual(restored[key], cfg[key])
+
+    def test_faster_rcnn_960_control_matches_deformable_detr(self):
+        from mmengine.config import Config
+        from ego_detection.experiment import _configure_gradient_accumulation
+
+        root = Path(__file__).resolve().parents[1] / "configs/experiments"
+        reference = Config.fromfile(str(root / "deformable_detr"
+                                       / "deformable_detr_r50_adamw_80e_960p_accum64_es5_aug.py"),
+                                   import_custom_modules=False)
+        control = Config.fromfile(str(root / "faster_rcnn"
+                                     / "faster_rcnn_r50_fpn_giou_adamw_80e_960p_accum64_es5_aug.py"),
+                                 import_custom_modules=False)
+        for key in ("train_dataloader", "val_dataloader", "test_dataloader", "train_cfg",
+                    "param_scheduler", "randomness", "custom_hooks", "custom_imports", "default_hooks"):
+            self.assertEqual(control[key], reference[key], key)
+        self.assertEqual(_configure_gradient_accumulation(control, 8),
+                         _configure_gradient_accumulation(reference, 8))
+        for key in ("optimizer", "clip_grad", "accumulative_counts", "type"):
+            self.assertEqual(control.optim_wrapper[key], reference.optim_wrapper[key], key)
+        self.assertEqual(control.optim_wrapper.optimizer.lr, 4e-4)
+        self.assertEqual(control.optim_wrapper.accumulative_counts, 2)
+        self.assertFalse(control.auto_scale_lr.enable)
+        self.assertEqual(control.optim_wrapper.paramwise_cfg.custom_keys,
+                         {"backbone": {"lr_mult": 0.1}})
+        self.assertEqual(control.model.type, "FasterRCNN")
+        self.assertEqual(control.model.backbone.depth, 50)
+        for key in ("frozen_stages", "norm_cfg", "norm_eval", "init_cfg"):
+            self.assertEqual(control.model.backbone[key], reference.model.backbone[key], key)
+        self.assertEqual(control.class_head_path, "model.roi_head.bbox_head.num_classes")
+        self.assertIsNone(control.load_from)
+        self.assertFalse(control.resume)
+
+    def test_deformable_detr_80e_early_stopping_semantics(self):
+        from mmengine.config import Config
+        from mmengine.hooks import EarlyStoppingHook
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+
+        root = Path(__file__).resolve().parents[1]
+        cfg = Config.fromfile(str(root / "configs/experiments/deformable_detr"
+                                  / "deformable_detr_r50_adamw_80e_960p_accum64_es5_aug.py"),
+                              import_custom_modules=False)
+        specification = dict(cfg.custom_hooks[1])
+        specification.pop("type")
+        self.assertEqual(specification, dict(monitor="coco/bbox_mAP", rule="greater", min_delta=1e-6,
+                                            patience=5, strict=True, check_finite=True))
+        hook = EarlyStoppingHook(**specification)
+        runner = SimpleNamespace(train_loop=SimpleNamespace(stop_training=False), logger=Mock())
+        hook.before_run(runner)
+        for index, score in enumerate((0.1, 0.1, 0.1, 0.101, 0.101, 0.101, 0.101, 0.101, 0.101)):
+            hook.after_val_epoch(runner, {"coco/bbox_mAP": score})
+            self.assertEqual(runner.train_loop.stop_training, index == 8)
+            if index == 3:
+                self.assertEqual(hook.wait_count, 0)
+        with self.assertRaises(RuntimeError):
+            hook.after_val_epoch(runner, {})
+        runner.train_loop.stop_training = False
+        EarlyStoppingHook(**specification).after_val_epoch(runner, {"coco/bbox_mAP": float("nan")})
+        self.assertTrue(runner.train_loop.stop_training)
+
     def test_all_detector_configs_inherit_common_augmentation(self):
         from mmengine.config import Config
 
@@ -235,8 +347,12 @@ class MMDetectionAugmentationConfigTests(unittest.TestCase):
         paths = (list((root / "configs/baseline").glob("*.py"))
                  + list((root / "configs/experiments/faster_rcnn").glob("*.py"))
                  + list((root / "configs/experiments/deformable_detr").glob("*.py")))
-        self.assertEqual(len(paths), 8)
+        self.assertEqual(len(paths), 10)
         for path in paths:
+            # The 960/80e experiments have dedicated assertions.
+            if path.name in {"deformable_detr_r50_adamw_80e_960p_accum64_es5_aug.py",
+                             "faster_rcnn_r50_fpn_giou_adamw_80e_960p_accum64_es5_aug.py"}:
+                continue
             with self.subTest(config=path.name):
                 cfg = Config.fromfile(str(path), import_custom_modules=False)
                 self.assertEqual(cfg.train_dataloader.dataset.type, "CocoDataset")
@@ -321,6 +437,69 @@ class MMDetectionAugmentationTests(unittest.TestCase):
                         else:
                             self.assertEqual(len(result["data_samples"].gt_instances), 0)
 
+    def test_deformable_detr_960_eval_and_augmented_geometry(self):
+        import copy
+        import numpy as np
+        from mmcv.transforms import Compose
+        from mmengine.config import Config
+        from mmengine.registry import init_default_scope
+        from mmdet.datasets.transforms import CutOut
+        from mmdet.structures.bbox import HorizontalBoxes
+        import ego_detection.mm_augmentation
+
+        root = Path(__file__).resolve().parents[1]
+        cfg = Config.fromfile(str(root / "configs/experiments/deformable_detr"
+                                  / "deformable_detr_r50_adamw_80e_960p_accum64_es5_aug.py"))
+        init_default_scope("mmdet")
+        with tempfile.TemporaryDirectory() as temporary:
+            for height, width in ((480, 852), (852, 480)):
+                path = Path(temporary) / f"{height}x{width}.png"
+                Image.new("RGB", (width, height), (80, 80, 80)).save(path)
+                for split in ("val", "test"):
+                    sample = dict(img_id=1, img_path=str(path))
+                    box = np.array([[20, 40, 180, 240]], dtype=np.float32)
+                    if split == "val":
+                        sample["instances"] = [dict(bbox=box[0].tolist(), bbox_label=0, ignore_flag=0)]
+                    result = Compose(cfg[f"{split}_dataloader"].dataset.pipeline)(sample)
+                    self.assertEqual(tuple(result["inputs"].shape), (3, 960, 960))
+                    self.assertEqual(result["inputs"][:, -1, -1].tolist(), [114, 114, 114])
+                    meta = result["data_samples"].metainfo
+                    self.assertEqual((meta["img_shape"], meta["ori_shape"]), ((960, 960), (height, width)))
+                    sx, sy = meta["scale_factor"]
+                    self.assertAlmostEqual(max(sx * width, sy * height), 960)
+                    if split == "val":
+                        transformed = result["data_samples"].gt_instances.bboxes.numpy()
+                        np.testing.assert_allclose(transformed / np.array([sx, sy, sx, sy]), box, atol=1e-4)
+                    else:
+                        self.assertEqual(len(result["data_samples"].gt_instances), 0)
+        original = dict(img=np.full((80, 100, 3), 80, dtype=np.uint8),
+                        img_shape=(80, 100), ori_shape=(80, 100), img_id=1, img_path="synthetic.png",
+                        gt_bboxes=HorizontalBoxes([[10, 10, 90, 70]]),
+                        gt_bboxes_labels=np.array([1]), gt_ignore_flags=np.array([False]))
+        state = np.random.get_state()
+        try:
+            np.random.seed(3407)
+            for specification in (cfg.train_pipeline, cfg.final_train_pipeline):
+                pipeline = Compose(specification[2:])
+                for _ in range(8):
+                    output = pipeline(copy.deepcopy(original))
+                    self.assertIsNotNone(output)
+                    self.assertEqual(tuple(output["inputs"].shape), (3, 960, 960))
+                    instances = output["data_samples"].gt_instances
+                    boxes = instances.bboxes.numpy()
+                    self.assertTrue(np.isfinite(boxes).all())
+                    self.assertTrue(((boxes >= 0) & (boxes <= 960)).all())
+                    self.assertTrue((boxes[:, 2:] > boxes[:, :2]).all())
+                    self.assertEqual(len(boxes), len(instances.labels))
+            cutout = CutOut(n_holes=1, cutout_shape=[(48, 48), (72, 72), (96, 96)],
+                            fill_in=(114, 114, 114))
+            source = copy.deepcopy(original)
+            result = cutout(source)
+            np.testing.assert_array_equal(result["gt_bboxes"].numpy(), original["gt_bboxes"].numpy())
+            np.testing.assert_array_equal(result["gt_bboxes_labels"], original["gt_bboxes_labels"])
+        finally:
+            np.random.set_state(state)
+
     def test_training_pipeline_handles_cache_warmup_mosaic_and_empty_boxes(self):
         import copy
         import numpy as np
@@ -402,7 +581,7 @@ class MMDetectionAugmentationTests(unittest.TestCase):
         from unittest.mock import Mock
         from ego_detection.mm_augmentation import CloseMosaicHook
 
-        for epochs, resumed in ((20, False), (50, False), (50, True)):
+        for epochs, resumed in ((20, False), (50, False), (50, True), (80, False), (80, True)):
             with self.subTest(epochs=epochs, resumed=resumed):
                 original = object()
                 loader = SimpleNamespace(dataset=SimpleNamespace(pipeline=original),
