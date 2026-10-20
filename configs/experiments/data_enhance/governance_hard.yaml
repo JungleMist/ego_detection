@@ -1,0 +1,2 @@
+# Compare against governance_random.yaml with matching repeat count and strata.
+base: governance_baseline.yaml
