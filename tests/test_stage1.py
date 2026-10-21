@@ -149,6 +149,18 @@ class MuSGDTests(unittest.TestCase):
 
 
 class MMDetectionComparisonQueueTests(unittest.TestCase):
+    def test_backbone_selection_preserves_four_experiment_order(self):
+        script = Path(__file__).resolve().parents[1] / "scripts/run_mmdet_optimizer_comparison.py"
+        specification = importlib.util.spec_from_file_location("mmdet_comparison", script)
+        module = importlib.util.module_from_spec(specification)
+        specification.loader.exec_module(module)
+        self.assertEqual(module.comparison_configs(50), module.CONFIGS)
+        r101 = module.comparison_configs(101)
+        self.assertEqual([path.replace("_r101_", "_r50_") for path in r101], module.CONFIGS)
+        self.assertTrue(all("_r101_" in path for path in r101))
+        with self.assertRaises(ValueError):
+            module.comparison_configs(18)
+
     def test_completed_run_requires_full_budget_and_same_checkpoint(self):
         script = Path(__file__).resolve().parents[1] / "scripts/run_mmdet_optimizer_comparison.py"
         specification = importlib.util.spec_from_file_location("mmdet_comparison", script)
@@ -180,7 +192,7 @@ class ConfigLayoutTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         paths = list((root / "configs/baseline").glob("*.py"))
         paths += list((root / "configs/experiments").rglob("*.py"))
-        self.assertEqual(len(paths), 14)
+        self.assertEqual(len(paths), 18)
         for path in paths:
             with self.subTest(config=path.name):
                 assignments = [node for node in ast.parse(path.read_text()).body
@@ -421,6 +433,22 @@ class MMDetectionAugmentationConfigTests(unittest.TestCase):
             self.assertEqual(musgd.optim_wrapper.clip_grad, adam.optim_wrapper.clip_grad)
             self.assertEqual(musgd.optim_wrapper.paramwise_cfg, adam.optim_wrapper.paramwise_cfg)
 
+    def test_resnet101_changes_only_depth_and_pretrained_weights(self):
+        from mmengine.config import Config
+
+        root = Path(__file__).resolve().parents[1] / "configs/experiments"
+        for family, stem in (("deformable_detr", "deformable_detr_r50"),
+                             ("faster_rcnn", "faster_rcnn_r50_fpn_giou")):
+            for optimizer in ("adamw", "musgd"):
+                name = f"{stem}_{optimizer}_80e_960p_accum64_aug.py"
+                reference = Config.fromfile(str(root / family / name), import_custom_modules=False).to_dict()
+                actual = Config.fromfile(str(root / family / name.replace("_r50_", "_r101_")),
+                                         import_custom_modules=False).to_dict()
+                reference["model"]["backbone"]["depth"] = 101
+                reference["model"]["backbone"]["init_cfg"] = dict(
+                    type="Pretrained", checkpoint="torchvision://resnet101")
+                self.assertEqual(actual, reference, (family, optimizer))
+
     def test_deformable_detr_80e_early_stopping_semantics(self):
         from mmengine.config import Config
         from mmengine.hooks import EarlyStoppingHook
@@ -458,7 +486,7 @@ class MMDetectionAugmentationConfigTests(unittest.TestCase):
         paths = (list((root / "configs/baseline").glob("*.py"))
                  + list((root / "configs/experiments/faster_rcnn").glob("*.py"))
                  + list((root / "configs/experiments/deformable_detr").glob("*.py")))
-        self.assertEqual(len(paths), 14)
+        self.assertEqual(len(paths), 18)
         for path in paths:
             # The 960/80e experiments have dedicated assertions.
             if path.name.endswith(("_80e_960p_accum64_es5_aug.py", "_80e_960p_accum64_aug.py")):

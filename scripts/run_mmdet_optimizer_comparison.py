@@ -23,6 +23,12 @@ CONFIGS = [
 ]
 
 
+def comparison_configs(backbone_depth):
+    if backbone_depth not in (50, 101):
+        raise ValueError("backbone_depth must be 50 or 101")
+    return [path.replace("_r50_", f"_r{backbone_depth}_") for path in CONFIGS]
+
+
 def write_json(path, value):
     temporary = path.with_suffix(".tmp")
     temporary.write_text(json.dumps(value, indent=2) + "\n")
@@ -46,6 +52,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-root", type=Path, required=True)
     parser.add_argument("--gpus", type=int, default=8)
+    parser.add_argument("--backbone-depth", type=int, choices=(50, 101), default=50)
     parser.add_argument("--devices", default="0,1,2,3,4,5,6,7")
     args = parser.parse_args()
     devices = args.devices.split(",")
@@ -57,7 +64,7 @@ def main():
     (output / "configs").mkdir()
     (output / "preflight").mkdir()
     status = dict(status="preparing", created_at=datetime.now().astimezone().isoformat(),
-                  gpus=args.gpus, devices=args.devices, jobs=[])
+                  gpus=args.gpus, devices=args.devices, backbone_depth=args.backbone_depth, jobs=[])
     record = output / "status.json"
     write_json(record, status)
     env = dict(os.environ, CUDA_VISIBLE_DEVICES=args.devices, CUBLAS_WORKSPACE_CONFIG=":4096:8",
@@ -72,7 +79,7 @@ def main():
             from mmengine.config import Config
             from ego_detection.experiment import prepare
             fingerprints = None
-            for relative in CONFIGS:
+            for relative in comparison_configs(args.backbone_depth):
                 source = project / "configs/experiments" / relative
                 cfg = Config.fromfile(str(source))
                 if cfg.train_cfg.max_epochs != 80 or cfg.load_from is not None or cfg.resume:

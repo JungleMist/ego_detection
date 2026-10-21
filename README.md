@@ -659,6 +659,11 @@ uv run --no-sync python scripts/run_mmdet_optimizer_comparison.py \
   --gpus 8 --devices 0,1,2,3,4,5,6,7
 ```
 
+For the same four experiments with ImageNet-pretrained ResNet-101 backbones,
+add `--backbone-depth 101` and use a fresh output root. These configurations
+change only backbone depth and `torchvision://resnet101` initialization relative
+to their ResNet-50 counterparts; all training and inference settings are inherited.
+
 The order is Deformable DETR AdamW, Faster R-CNN AdamW, Deformable DETR MuSGD,
 and Faster R-CNN MuSGD. Each experiment starts from its ImageNet backbone,
 uses effective batch 64 (8 GPUs x 4 images x 2 accumulation), and runs 80 epochs
