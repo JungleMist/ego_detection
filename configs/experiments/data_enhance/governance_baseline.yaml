@@ -1,0 +1,6 @@
+# Matches the training settings saved by course run 202610131448.
+# Dataset selection is explicit via --data-root, not a training hyperparameter.
+base: ../yolo26/yolo26x_80e_960p_p2_musgd_tuned.yaml
+train:
+  mosaic: 0.5
+  scale: 0.3

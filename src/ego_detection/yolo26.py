@@ -608,12 +608,16 @@ def result_predictions(result, image_id: int, to_dataset: dict[int, int]) -> lis
 
 
 def infer_yolo(run_dir: Path, split: str, checkpoint: Path | None = None,
-               predict_overrides: dict | None = None) -> Path:
-    if split not in ("val", "test"):
-        raise ValueError("split must be val or test")
+               predict_overrides: dict | None = None, *, out_dir: Path | None = None) -> Path:
+    if split not in ("train", "val", "test"):
+        raise ValueError("split must be train, val or test")
+    if split == "train" and out_dir is None:
+        raise ValueError("training-set diagnostics require an independent --out-dir")
     run_dir = run_dir.resolve()
     params = _parameters(run_dir)
     effective_predict = _effective_predict(params["predict"], predict_overrides or {})
+    if out_dir is not None:
+        return _infer_yolo_isolated(run_dir, params, split, checkpoint, effective_predict, out_dir)
     check_yolo_environment(1)
     checkpoint = checkpoint.resolve() if checkpoint else run_dir / "checkpoints/best.pt"
     if not checkpoint.is_file():
@@ -643,6 +647,70 @@ def infer_yolo(run_dir: Path, split: str, checkpoint: Path | None = None,
         return output
     except Exception as exc:
         _manifest(run_dir, status="failed", failed_stage=f"infer_{split}", error=str(exc))
+        raise
+
+
+def _infer_yolo_isolated(run_dir: Path, params: dict, split: str, checkpoint: Path | None,
+                         predict: dict, out_dir: Path) -> Path:
+    """Publish diagnostics without changing the historical run or source dataset."""
+    data_root = Path(params["data_root"]).resolve()
+    out_dir = out_dir.resolve()
+    for source in (run_dir, data_root):
+        if out_dir == source or out_dir in source.parents or source in out_dir.parents:
+            raise ValueError("independent inference output must be outside the source run and dataset")
+    if out_dir.exists():
+        raise FileExistsError(f"inference output already exists: {out_dir}")
+    checkpoint = checkpoint.resolve() if checkpoint else _best_checkpoint(run_dir)
+    if not checkpoint.is_file() or checkpoint.stat().st_size == 0:
+        raise FileNotFoundError(checkpoint)
+    metadata = data_root / f"{split}.json"
+    fingerprint = file_sha256(metadata)
+    expected = json.loads((run_dir / "dataset_fingerprint.json").read_text())[f"{split}.json"]
+    if fingerprint != expected:
+        raise ValueError("source metadata fingerprint differs from the saved run")
+    images = _external_image_map(data_root, load_coco(metadata), split)
+    checkpoint_sha = file_sha256(checkpoint)
+    source_files = {str(run_dir / name): file_sha256(run_dir / name)
+                    for name in ("manifest.json", "parameters.json")}
+    check_yolo_environment(1)
+    detection = _checkpoint_detection_metadata(checkpoint)
+    mapping = json.loads((run_dir / "category_mapping.json").read_text())["to_dataset"]
+    names = {item["id"]: item["name"] for item in load_coco(metadata)["categories"]}
+    expected_names = {int(index): names[category] for index, category in mapping.items()}
+    if detection["names"] != expected_names or detection["detection_strides"] != params["detection_strides"]:
+        raise ValueError("checkpoint classes or detection strides differ from the saved run")
+    out_dir.mkdir(parents=True)
+    for folder in ("logs", "predictions", "evaluation"):
+        (out_dir / folder).mkdir()
+    _write_json(out_dir / "predict.json", predict)
+    command = _worker_command(run_dir, "predict", "--split", split, "--checkpoint", str(checkpoint),
+                              "--data-root", str(data_root), "--predict-json", str(out_dir / "predict.json"),
+                              "--output-dir", str(out_dir))
+    record = {"stage": "yolo26_inference", "status": "running", "split": split,
+              "started_at": timestamp(), "source_run": str(run_dir), "data_root": str(data_root),
+              "metadata_sha256": fingerprint, "checkpoint": str(checkpoint),
+              "checkpoint_sha256": checkpoint_sha, "source_files": source_files,
+              "images": len(images), "predict": predict, "command": shlex.join(command),
+              "detection_strides": detection["detection_strides"], "names": detection["names"],
+              "training_set_diagnostic": split == "train"}
+    _write_json(out_dir / "manifest.json", record)
+    try:
+        started = time.monotonic()
+        _run_logged(command, out_dir / f"logs/infer_{split}.log", cwd=run_dir)
+        if file_sha256(metadata) != fingerprint or file_sha256(checkpoint) != checkpoint_sha:
+            raise ValueError("metadata or checkpoint changed during inference")
+        if any(file_sha256(Path(path)) != sha for path, sha in source_files.items()):
+            raise ValueError("historical run changed during inference")
+        output = out_dir / f"predictions/{split}.bbox.json"
+        validation = validate_predictions(metadata, output)
+        _write_json(out_dir / f"evaluation/{split}_prediction_validation.json", validation)
+        if not validation["ok"]:
+            raise ValueError(f"invalid {split} predictions: {validation['errors'][:5]}")
+        _manifest(out_dir, status="completed", inference_seconds=time.monotonic() - started,
+                  prediction=str(output), finished_at=timestamp())
+        return output
+    except Exception as exc:
+        _manifest(out_dir, status="failed", error=str(exc))
         raise
 
 
@@ -798,7 +866,7 @@ def worker_main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("stage", choices=("train", "predict"))
     parser.add_argument("--run-dir", type=Path, required=True)
-    parser.add_argument("--split", choices=("val", "test"))
+    parser.add_argument("--split", choices=("train", "val", "test"))
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument("--data-root", type=Path)
     parser.add_argument("--predict-json", type=Path)

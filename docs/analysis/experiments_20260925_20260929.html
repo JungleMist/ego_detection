@@ -1,0 +1,1155 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>EgoObjects 实验可视化分析 · 2026-09-25—29</title>
+  <style>
+    :root {
+      --canvas: #edf3f5; --surface: #ffffff; --ink: #10252d; --muted: #60737a;
+      --rule: #cbd8dc; --navy: #0c2f3b; --cyan: #00a7a5; --cyan-dark: #087b7b;
+      --blue: #376bd6; --coral: #db5b4b; --amber: #d49a18; --focus: #005fcc;
+      --shadow: 0 16px 40px rgba(12, 47, 59, .10); --radius: 14px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+      --sans: Inter, "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; color: var(--ink); background: var(--canvas); font: 15px/1.65 var(--sans); }
+    a { color: var(--cyan-dark); }
+    button { font: inherit; }
+    button:focus-visible, a:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+    .wrap { width: min(1440px, calc(100% - 40px)); margin-inline: auto; }
+    .hero { color: white; background: var(--navy); padding: 34px 0 42px; border-bottom: 6px solid var(--cyan); }
+    .hero-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(280px, .7fr); gap: 48px; align-items: end; }
+    .eyebrow { margin: 0 0 8px; color: #76ded7; font: 700 12px/1.2 var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+    h1 { max-width: 900px; margin: 0; font-size: clamp(34px, 5vw, 70px); line-height: 1.02; letter-spacing: -.045em; }
+    .hero p { max-width: 820px; margin: 20px 0 0; color: #cae0e5; font-size: 17px; }
+    .hero-stamp { border-left: 1px solid #46636c; padding-left: 24px; }
+    .hero-stamp strong { display: block; font: 700 clamp(38px, 6vw, 76px)/1 var(--mono); color: #fff; }
+    .hero-stamp span { color: #9ebac2; }
+    .evidence-band { background: #d8e8eb; border-bottom: 1px solid #b8ccd1; }
+    .evidence-band .wrap { display: grid; grid-template-columns: 180px 1fr; gap: 22px; padding-block: 18px; }
+    .evidence-band strong { font: 700 12px/1.5 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+    .evidence-band p { margin: 0; }
+    main { padding: 34px 0 72px; }
+    section { margin-top: 48px; scroll-margin-top: 20px; }
+    .section-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 420px); gap: 32px; align-items: end; margin-bottom: 20px; border-bottom: 2px solid var(--navy); padding-bottom: 13px; }
+    .section-head h2 { margin: 0; font-size: clamp(26px, 3.4vw, 42px); line-height: 1.1; letter-spacing: -.025em; }
+    .section-head p { margin: 0; color: var(--muted); }
+    .summary-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--rule); border: 1px solid var(--rule); }
+    .summary { min-height: 154px; padding: 22px; background: var(--surface); }
+    .summary span { display: block; color: var(--muted); font: 700 12px/1.3 var(--mono); text-transform: uppercase; letter-spacing: .08em; }
+    .summary strong { display: block; margin: 15px 0 7px; font: 750 clamp(27px, 3vw, 43px)/1 var(--mono); letter-spacing: -.04em; }
+    .summary small { display: block; color: var(--muted); }
+    .day-strip { display: grid; grid-template-columns: repeat(5, 1fr); margin-top: 16px; border: 1px solid var(--rule); background: var(--rule); gap: 1px; }
+    .day-strip div { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 12px 16px; background: var(--surface); }
+    .day-strip strong { font: 700 14px var(--mono); }
+    .day-strip span { color: var(--muted); font-size: 12px; }
+    .analysis-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(340px, .65fr); gap: 22px; }
+    .panel { background: var(--surface); border: 1px solid var(--rule); padding: clamp(18px, 2.5vw, 30px); box-shadow: var(--shadow); }
+    .panel h3 { margin: 0 0 5px; font-size: 21px; }
+    .panel-lede { margin: 0 0 22px; color: var(--muted); }
+    .rank-chart { display: grid; gap: 8px; }
+    .rank-row { display: grid; grid-template-columns: 30px minmax(180px, 1.1fr) minmax(120px, 1fr) 46px; gap: 12px; align-items: center; min-height: 38px; }
+    .rank-number { color: #7d9096; font: 12px var(--mono); }
+    .rank-label { line-height: 1.2; overflow: hidden; }
+    .rank-label strong, .rank-label small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .rank-label small { color: var(--muted); margin-top: 3px; font: 11px var(--mono); }
+    .rank-track { height: 12px; background: #e2eaec; overflow: hidden; }
+    .rank-track i { display: block; height: 100%; background: var(--cyan); }
+    .rank-row[data-family="Faster R-CNN"] .rank-track i { background: var(--blue); }
+    .rank-row[data-family="Deformable DETR"] .rank-track i { background: var(--coral); }
+    .rank-value { text-align: right; font: 700 13px var(--mono); }
+    .findings { display: grid; gap: 1px; background: var(--rule); border: 1px solid var(--rule); }
+    .finding { background: #f9fbfb; padding: 20px; }
+    .finding b { display: block; margin-bottom: 5px; font-size: 17px; }
+    .finding p { margin: 0; color: #405860; }
+    .finding.alert { border-left: 5px solid var(--coral); }
+    .scatter-wrap { overflow-x: auto; }
+    #scatter { display: block; width: 100%; min-width: 620px; height: auto; background: #f9fbfb; border: 1px solid var(--rule); }
+    .legend { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 12px; color: var(--muted); font-size: 13px; }
+    .legend i, .family-dot { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; background: var(--cyan); }
+    .legend .rcnn, .family-dot.faster-r-cnn { background: var(--blue); }
+    .legend .detr, .family-dot.deformable-detr { background: var(--coral); }
+    .size-chart { display: grid; gap: 1px; background: var(--rule); border: 1px solid var(--rule); }
+    .size-head, .size-row { display: grid; grid-template-columns: minmax(250px, 1.25fr) repeat(3, minmax(145px, 1fr)); gap: 1px; background: var(--rule); }
+    .size-head > *, .size-row > * { background: var(--surface); padding: 10px 12px; }
+    .size-head { color: var(--muted); font: 700 11px/1.3 var(--mono); letter-spacing: .04em; text-transform: uppercase; }
+    .size-name strong, .size-name small { display: block; }
+    .size-name small { color: var(--muted); font: 11px/1.4 var(--mono); }
+    .size-cell { display: grid; grid-template-columns: 1fr 42px; gap: 9px; align-items: center; }
+    .size-cell b { text-align: right; font: 700 12px var(--mono); }
+    .size-track { display: block; height: 9px; background: #e2eaec; }
+    .size-track i { display: block; height: 100%; background: var(--amber); }
+    .size-m .size-track i { background: var(--blue); }
+    .size-l .size-track i { background: var(--cyan); }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .filter { border: 1px solid #93a8ae; background: var(--surface); color: var(--ink); padding: 8px 13px; min-height: 42px; cursor: pointer; }
+    .filter[aria-pressed="true"] { color: white; background: var(--navy); border-color: var(--navy); }
+    .table-shell { overflow-x: auto; background: var(--surface); border: 1px solid var(--rule); }
+    table { width: 100%; min-width: 1180px; border-collapse: collapse; }
+    th { position: sticky; top: 0; z-index: 1; padding: 12px; color: #d6e6e9; background: var(--navy); text-align: left; font: 700 11px/1.3 var(--mono); letter-spacing: .04em; text-transform: uppercase; }
+    td { padding: 14px 12px; border-bottom: 1px solid #dbe4e6; vertical-align: top; }
+    tbody tr:hover { background: #f0f7f7; }
+    tbody tr:last-child td { border-bottom: 0; }
+    .numeric { text-align: right; font-family: var(--mono); }
+    .metric-main { font-weight: 750; color: var(--cyan-dark); }
+    .muted { color: var(--muted); font-size: 12px; }
+    .mono { font-family: var(--mono); }
+    .nowrap { white-space: nowrap; }
+    .detail-button { border: 1px solid var(--cyan-dark); color: var(--cyan-dark); background: white; padding: 7px 10px; cursor: pointer; white-space: nowrap; }
+    .method-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+    .method { padding-top: 14px; border-top: 4px solid var(--navy); }
+    .method h3 { margin: 0 0 7px; }
+    .method p { margin: 0; color: var(--muted); }
+    .callout { padding: 16px 18px; background: #fff7df; border-left: 5px solid var(--amber); }
+    .callout.compact { margin: 14px 0; font-size: 13px; }
+    dialog { width: min(900px, calc(100% - 28px)); max-height: 88vh; border: 0; border-top: 7px solid var(--cyan); padding: clamp(22px, 4vw, 42px); color: var(--ink); box-shadow: 0 30px 90px rgba(0,0,0,.35); }
+    dialog::backdrop { background: rgba(3, 24, 31, .74); }
+    dialog h2 { margin: 0 45px 22px 0; font-size: clamp(27px, 4vw, 42px); }
+    dialog h3 { margin: 28px 0 10px; }
+    .dialog-close { position: absolute; right: 18px; top: 16px; width: 44px; height: 44px; border: 1px solid var(--rule); background: white; font-size: 28px; cursor: pointer; }
+    .detail-grid { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--rule); }
+    .detail-grid div { min-height: 105px; padding: 15px; border: solid var(--rule); border-width: 0 1px 1px 0; }
+    .detail-grid span, .detail-grid small { display: block; color: var(--muted); font-size: 12px; }
+    .detail-grid strong { display: block; margin: 7px 0; }
+    .config-list { display: grid; grid-template-columns: 150px 1fr; margin: 0; border-top: 1px solid var(--rule); }
+    .config-list dt, .config-list dd { margin: 0; padding: 10px 0; border-bottom: 1px solid var(--rule); }
+    .config-list dt { color: var(--muted); }
+    code { overflow-wrap: anywhere; font: 12px/1.5 var(--mono); }
+    .evidence-list { padding-left: 20px; }
+    .footnote { color: var(--muted); font-size: 12px; }
+    footer { color: #bad0d5; background: var(--navy); padding: 28px 0; }
+    footer p { margin: 0; }
+    .hidden { display: none; }
+    @media (max-width: 960px) {
+      .hero-grid, .section-head, .analysis-grid { grid-template-columns: 1fr; }
+      .hero-stamp { border-left: 0; border-top: 1px solid #46636c; padding: 20px 0 0; }
+      .summary-grid { grid-template-columns: repeat(2, 1fr); }
+      .day-strip { grid-template-columns: repeat(3, 1fr); }
+      .method-grid { grid-template-columns: 1fr; }
+      .detail-grid { grid-template-columns: repeat(2, 1fr); }
+      .size-chart { overflow-x: auto; }
+      .size-head, .size-row { min-width: 840px; }
+    }
+    @media (max-width: 620px) {
+      .wrap { width: min(100% - 24px, 1440px); }
+      .hero { padding-top: 25px; }
+      .evidence-band .wrap { grid-template-columns: 1fr; gap: 4px; }
+      .summary-grid { grid-template-columns: 1fr; }
+      .day-strip { grid-template-columns: 1fr; }
+      .summary { min-height: 125px; }
+      .rank-row { grid-template-columns: 22px minmax(130px, 1fr) 42px; gap: 8px; }
+      .rank-track { grid-column: 2 / 4; grid-row: 2; }
+      .detail-grid { grid-template-columns: 1fr; }
+      .config-list { grid-template-columns: 1fr; }
+      .config-list dt { padding-bottom: 0; border-bottom: 0; }
+    }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+    @media print {
+      body { background: white; font-size: 11px; }
+      .hero { padding: 20px 0; }
+      .controls, .detail-button, dialog { display: none; }
+      .panel { box-shadow: none; break-inside: avoid; }
+      th { position: static; }
+    }
+  </style>
+</head>
+<body>
+  <header class="hero">
+    <div class="wrap hero-grid">
+      <div>
+        <p class="eyebrow">EgoObjects · 实验产物审计</p>
+        <h1>从实际配置出发的训练实验分析</h1>
+        <p>覆盖 2026-09-25 至 09-29 启动的运行。目录名只用于定位时间范围；模型、训练配置、GPU、显存、耗时与指标全部回读自每次运行的配置快照和日志。</p>
+      </div>
+      <div class="hero-stamp"><strong>18</strong><span>次完整运行 · Deformable DETR 5 · Faster R-CNN 7 · YOLO26 6</span></div>
+    </div>
+  </header>
+  <div class="evidence-band">
+    <div class="wrap"><strong>证据优先原则</strong><p>每条记录的模型与训练配置只读取该 run 在 <code>outputs/…/config.py</code> 或 <code>outputs/…/config.yaml</code> 保存的快照；同目录 <code>parameters.json</code> 仅用于一致性校验和补充运行元数据。仓库当前配置不参与配置判定，模型权重文件按要求忽略。</p></div>
+  </div>
+  <main class="wrap">
+    <section aria-labelledby="overview-title">
+      <div class="section-head"><h2 id="overview-title">结论概览</h2><p>这些是观察性对比。多项变量同时变化时，报告只陈述关联，不把性能差异归因于单一硬件或超参数。</p></div>
+      <div class="summary-grid">
+        <article class="summary"><span>最佳课程评估 mAP</span><strong>0.877</strong><small>YOLO26X · 2× NVIDIA A800-SXM4-80GB</small></article>
+        <article class="summary"><span>累计训练时间</span><strong>96.0 h</strong><small>18 次运行训练阶段之和，不含并行重叠校正</small></article>
+        <article class="summary"><span>硬件覆盖</span><strong>2 类</strong><small>RTX 3090 10 · A800 8</small></article>
+        <article class="summary"><span>证据完整性</span><strong>18 / 18</strong><small>均有配置快照、manifest、环境、训练日志和指标</small></article>
+      </div>
+      <div class="day-strip" aria-label="按实际启动日期统计"><div><strong>09-25</strong><span>2 次启动</span></div><div><strong>09-26</strong><span>0 次启动</span></div><div><strong>09-27</strong><span>2 次启动</span></div><div><strong>09-28</strong><span>5 次启动</span></div><div><strong>09-29</strong><span>9 次启动</span></div></div>
+      <p class="footnote">9 月 26 日没有新 run 启动；9 月 25 日启动的 Deformable DETR 跨日完成。这里按 manifest 的实际启动时间统计，不把日期文件夹等同于“每天都有实验”。</p>
+    </section>
+
+    <section aria-labelledby="ranking-title">
+      <div class="section-head"><h2 id="ranking-title">性能排序与关键观察</h2><p>排序指标统一使用课程 evaluator 输出的 bbox mAP@0.50:0.95，而不是训练框架自己的 checkpoint fitness。</p></div>
+      <div class="analysis-grid">
+        <article class="panel"><h3>全部运行 · mAP 排序</h3><p class="panel-lede">同色代表同一模型家族；条形长度直接映射到 0–1 指标范围。</p><div class="rank-chart">
+            <div class="rank-row" data-family="YOLO26">
+              <span class="rank-number">01</span>
+              <span class="rank-label"><strong>YOLO26X</strong><small>202609291350 · 2× NVIDIA A800-SXM4-80GB</small></span>
+              <span class="rank-track"><i style="width:87.7%"></i></span>
+              <span class="rank-value">0.877</span>
+            </div>
+            <div class="rank-row" data-family="YOLO26">
+              <span class="rank-number">02</span>
+              <span class="rank-label"><strong>YOLO26X</strong><small>202609291346 · 2× NVIDIA GeForce RTX 3090</small></span>
+              <span class="rank-track"><i style="width:87.2%"></i></span>
+              <span class="rank-value">0.872</span>
+            </div>
+            <div class="rank-row" data-family="YOLO26">
+              <span class="rank-number">03</span>
+              <span class="rank-label"><strong>YOLO26X</strong><small>202609291228 · 2× NVIDIA A800-SXM4-80GB</small></span>
+              <span class="rank-track"><i style="width:86.9%"></i></span>
+              <span class="rank-value">0.869</span>
+            </div>
+            <div class="rank-row" data-family="YOLO26">
+              <span class="rank-number">04</span>
+              <span class="rank-label"><strong>YOLO26X</strong><small>202609291156 · 2× NVIDIA GeForce RTX 3090</small></span>
+              <span class="rank-track"><i style="width:86.7%"></i></span>
+              <span class="rank-value">0.867</span>
+            </div>
+            <div class="rank-row" data-family="YOLO26">
+              <span class="rank-number">05</span>
+              <span class="rank-label"><strong>YOLO26X</strong><small>202609291009 · 2× NVIDIA GeForce RTX 3090</small></span>
+              <span class="rank-track"><i style="width:86.5%"></i></span>
+              <span class="rank-value">0.865</span>
+            </div>
+            <div class="rank-row" data-family="YOLO26">
+              <span class="rank-number">06</span>
+              <span class="rank-label"><strong>YOLO26S</strong><small>202609290946-02 · 2× NVIDIA GeForce RTX 3090</small></span>
+              <span class="rank-track"><i style="width:84.7%"></i></span>
+              <span class="rank-value">0.847</span>
+            </div>
+            <div class="rank-row" data-family="Faster R-CNN">
+              <span class="rank-number">07</span>
+              <span class="rank-label"><strong>Faster R-CNN · ResNet-101</strong><small>202609282110 · 2× NVIDIA A800-SXM4-80GB</small></span>
+              <span class="rank-track"><i style="width:78.3%"></i></span>
+              <span class="rank-value">0.783</span>
+            </div>
+            <div class="rank-row" data-family="Faster R-CNN">
+              <span class="rank-number">08</span>
+              <span class="rank-label"><strong>Faster R-CNN · ResNet-101</strong><small>202609290729 · NVIDIA A800-SXM4-80GB</small></span>
+              <span class="rank-track"><i style="width:78.3%"></i></span>
+              <span class="rank-value">0.783</span>
+            </div>
+            <div class="rank-row" data-family="Faster R-CNN">
+              <span class="rank-number">09</span>
+              <span class="rank-label"><strong>Faster R-CNN · ResNet-50</strong><small>202609270808 · NVIDIA GeForce RTX 3090</small></span>
+              <span class="rank-track"><i style="width:77.4%"></i></span>
+              <span class="rank-value">0.774</span>
+            </div>
+            <div class="rank-row" data-family="Faster R-CNN">
+              <span class="rank-number">10</span>
+              <span class="rank-label"><strong>Faster R-CNN · ResNet-50</strong><small>202609251327 · NVIDIA GeForce RTX 3090</small></span>
+              <span class="rank-track"><i style="width:77.3%"></i></span>
+              <span class="rank-value">0.773</span>
+            </div>
+            <div class="rank-row" data-family="Deformable DETR">
+              <span class="rank-number">11</span>
+              <span class="rank-label"><strong>Deformable DETR · ResNet-50</strong><small>202609290743 · 8× NVIDIA A800-SXM4-80GB</small></span>
+              <span class="rank-track"><i style="width:76.8%"></i></span>
+              <span class="rank-value">0.768</span>
+            </div>
+            <div class="rank-row" data-family="Faster R-CNN">
+              <span class="rank-number">12</span>
+              <span class="rank-label"><strong>Faster R-CNN · ResNet-101</strong><small>202609282002 · 8× NVIDIA A800-SXM4-80GB</small></span>
+              <span class="rank-track"><i style="width:76.5%"></i></span>
+              <span class="rank-value">0.765</span>
+            </div>
+            <div class="rank-row" data-family="Faster R-CNN">
+              <span class="rank-number">13</span>
+              <span class="rank-label"><strong>Faster R-CNN · ResNet-101</strong><small>202609280915 · NVIDIA GeForce RTX 3090</small></span>
+              <span class="rank-track"><i style="width:76.3%"></i></span>
+              <span class="rank-value">0.763</span>
+            </div>
+            <div class="rank-row" data-family="Deformable DETR">
+              <span class="rank-number">14</span>
+              <span class="rank-label"><strong>Deformable DETR · ResNet-50</strong><small>202609281936 · 8× NVIDIA A800-SXM4-80GB</small></span>
+              <span class="rank-track"><i style="width:76.1%"></i></span>
+              <span class="rank-value">0.761</span>
+            </div>
+            <div class="rank-row" data-family="Faster R-CNN">
+              <span class="rank-number">15</span>
+              <span class="rank-label"><strong>Faster R-CNN · ResNet-101</strong><small>202609282108 · 2× NVIDIA A800-SXM4-80GB</small></span>
+              <span class="rank-track"><i style="width:75.6%"></i></span>
+              <span class="rank-value">0.756</span>
+            </div>
+            <div class="rank-row" data-family="Deformable DETR">
+              <span class="rank-number">16</span>
+              <span class="rank-label"><strong>Deformable DETR · ResNet-50</strong><small>202609271111 · NVIDIA GeForce RTX 3090</small></span>
+              <span class="rank-track"><i style="width:65.7%"></i></span>
+              <span class="rank-value">0.657</span>
+            </div>
+            <div class="rank-row" data-family="Deformable DETR">
+              <span class="rank-number">17</span>
+              <span class="rank-label"><strong>Deformable DETR · ResNet-50</strong><small>202609291554 · 2× NVIDIA GeForce RTX 3090</small></span>
+              <span class="rank-track"><i style="width:3.2%"></i></span>
+              <span class="rank-value">0.032</span>
+            </div>
+            <div class="rank-row" data-family="Deformable DETR">
+              <span class="rank-number">18</span>
+              <span class="rank-label"><strong>Deformable DETR · ResNet-50</strong><small>202609251403 · NVIDIA GeForce RTX 3090</small></span>
+              <span class="rank-track"><i style="width:0.2%"></i></span>
+              <span class="rank-value">0.002</span>
+            </div></div></article>
+        <aside class="findings" aria-label="关键发现">
+          <div class="finding"><b>YOLO26 形成最高指标区间</b><p>最佳为 0.877（YOLO26X）；6 次 YOLO26 运行均高于 0.84，但其模型尺寸、batch、epoch 与 GPU 同时变化。</p></div>
+          <div class="finding"><b>Faster R-CNN 最高为 0.783</b><p>20 epoch AdamW 双 A800 与 50 epoch AdamW 单 A800 都得到 0.783；增加 epoch 在当前两组混杂配置下没有体现更高 mAP。</p></div>
+          <div class="finding"><b>Deformable DETR 最高为 0.768</b><p>相较未开启自动 LR 缩放的早期 0.002 运行，后续配置明显改善；但不能仅凭这组观察证明单一原因。</p></div>
+          <div class="finding"><b>输入数据版本并不完全一致</b><p>仅部分运行记录了离线 Lanczos 放大预处理；其余运行没有该预处理元数据。跨运行指标比较必须同时查看每条记录的预处理说明。</p></div>
+          <div class="finding"><b>50 epoch Faster R-CNN 保留 20-epoch 调度边界</b><p>202609290729 的解析后配置把训练延长到 50 epochs，但 MultiStepLR 仍为 end=20、milestones=[16,19]。这是实际配置事实，不代表运行失败。</p></div>
+          <div class="finding alert"><b>需单独复核的异常运行</b><p>202609291554 的 Deformable DETR 在 2× RTX 3090、每卡 batch 12 下仅 0.032，与同配置谱系其他运行差距显著。它已完整结束，不应归类为运行错误。</p></div>
+        </aside>
+      </div>
+    </section>
+
+    <section aria-labelledby="efficiency-title">
+      <div class="section-head"><h2 id="efficiency-title">训练时间 × 验证表现</h2><p>横轴使用对数尺度以同时容纳约 9 分钟到 27 小时的运行；点大小表示 GPU 数量。</p></div>
+      <article class="panel">
+        <div class="scatter-wrap"><svg id="scatter" viewBox="0 0 940 470" role="img" aria-labelledby="scatter-title scatter-desc"><title id="scatter-title">训练时间与验证 mAP 散点图</title><desc id="scatter-desc">每个点是一项实验，横轴为训练小时数的对数尺度，纵轴为 bbox mAP，颜色代表模型家族，点大小代表 GPU 数量。</desc></svg></div>
+        <div class="legend"><span><i></i>YOLO26</span><span><i class="rcnn"></i>Faster R-CNN</span><span><i class="detr"></i>Deformable DETR</span><span>点面积随 GPU 数量增加</span></div>
+      </article>
+    </section>
+
+    <section aria-labelledby="size-title">
+      <div class="section-head"><h2 id="size-title">不同尺寸目标识别表现</h2><p>来自课程 evaluator 的 COCO AP，IoU=0.50:0.95、maxDets=100。S / M / L 使用 COCO 标准面积区间。</p></div>
+      <article class="panel">
+        <h3>18 次运行 · AP<sub>S</sub> / AP<sub>M</sub> / AP<sub>L</sub></h3>
+        <p class="panel-lede">全部运行的算术均值为 S 0.510、M 0.562、L 0.734。最佳分别为 S 0.723（202609291350）、M 0.743（202609291350）、L 0.895（202609291350）；18/18 次运行均以 AP_L 为三个尺寸中最高。</p>
+        <div class="size-chart" role="img" aria-label="18 次实验的小型、中型和大型目标平均精度条形对比">
+          <div class="size-head"><span>实际模型 / 实验</span><span>AP_S</span><span>AP_M</span><span>AP_L</span></div>
+          <div class="size-row"><div class="size-name"><strong>YOLO26X</strong><small>202609291350 · 2× NVIDIA A800-SXM4-80GB</small></div><div class="size-cell size-s"><span class="size-track"><i style="width:72.3%"></i></span><b>0.723</b></div><div class="size-cell size-m"><span class="size-track"><i style="width:74.3%"></i></span><b>0.743</b></div><div class="size-cell size-l"><span class="size-track"><i style="width:89.5%"></i></span><b>0.895</b></div></div><div class="size-row"><div class="size-name"><strong>YOLO26X</strong><small>202609291346 · 2× NVIDIA GeForce RTX 3090</small></div><div class="size-cell size-s"><span class="size-track"><i style="width:71.9%"></i></span><b>0.719</b></div><div class="size-cell size-m"><span class="size-track"><i style="width:71.9%"></i></span><b>0.719</b></div><div class="size-cell size-l"><span class="size-track"><i style="width:89.1%"></i></span><b>0.891</b></div></div><div class="size-row"><div class="size-name"><strong>YOLO26X</strong><small>202609291228 · 2× NVIDIA A800-SXM4-80GB</small></div><div class="size-cell size-s"><span class="size-track"><i style="width:71.5%"></i></span><b>0.715</b></div><div class="size-cell size-m"><span class="size-track"><i style="width:73.8%"></i></span><b>0.738</b></div><div class="size-cell size-l"><span class="size-track"><i style="width:88.9%"></i></span><b>0.889</b></div></div><div class="size-row"><div class="size-name"><strong>YOLO26X</strong><small>202609291156 · 2× NVIDIA GeForce RTX 3090</small></div><div class="size-cell size-s"><span class="size-track"><i style="width:59.7%"></i></span><b>0.597</b></div><div class="size-cell size-m"><span class="size-track"><i style="width:68.0%"></i></span><b>0.680</b></div><div class="size-cell size-l"><span class="size-track"><i style="width:88.5%"></i></span><b>0.885</b></div></div><div class="size-row"><div class="size-name"><strong>YOLO26X</strong><small>202609291009 · 2× NVIDIA GeForce RTX 3090</small></div><div class="size-cell size-s"><span class="size-track"><i style="width:68.3%"></i></span><b>0.683</b></div><div class="size-cell size-m"><span class="size-track"><i style="width:72.7%"></i></span><b>0.727</b></div><div class="size-cell size-l"><span class="size-track"><i style="width:88.4%"></i></span><b>0.884</b></div></div><div class="size-row"><div class="size-name"><strong>YOLO26S</strong><small>202609290946-02 · 2× NVIDIA GeForce RTX 3090</small></div><div class="size-cell size-s"><span class="size-track"><i style="width:64.7%"></i></span><b>0.647</b></div><div class="size-cell size-m"><span class="size-track"><i style="width:68.3%"></i></span><b>0.683</b></div><div class="size-cell size-l"><span class="size-track"><i style="width:87.1%"></i></span><b>0.871</b></div></div><div class="size-row"><div class="size-name"><strong>Faster R-CNN · ResNet-101</strong><small>202609282110 · 2× NVIDIA A800-SXM4-80GB</small></div><div class="size-cell size-s"><span class="size-track"><i style="width:53.1%"></i></span><b>0.531</b></div><div class="size-cell size-m"><span class="size-track"><i style="width:64.6%"></i></span><b>0.646</b></div><div class="size-cell size-l"><span class="size-track"><i style="width:80.8%"></i></span><b>0.808</b></div></div><div class="size-row"><div class="size-name"><strong>Faster R-CNN · ResNet-101</strong><small>202609290729 · NVIDIA A800-SXM4-80GB</small></div><div class="size-cell size-s"><span class="size-track"><i style="width:57.5%"></i></span><b>0.575</b></div><div class="size-cell size-m"><span class="size-track"><i style="width:61.5%"></i></span><b>0.615</b></div><div class="size-cell size-l"><span class="size-track"><i style="width:80.8%"></i></span><b>0.808</b></div></div><div class="size-row"><div class="size-name"><strong>Faster R-CNN · ResNet-50</strong><small>202609270808 · NVIDIA GeForce RTX 3090</small></div><div class="size-cell size-s"><span class="size-track"><i style="width:54.9%"></i></span><b>0.549</b></div><div class="size-cell size-m"><span class="size-track"><i style="width:58.2%"></i></span><b>0.582</b></div><div class="size-cell size-l"><span class="size-track"><i style="width:79.5%"></i></span><b>0.795</b></div></div><div class="size-row"><div class="size-name"><strong>Faster R-CNN · ResNet-50</strong><small>202609251327 · NVIDIA GeForce RTX 3090</small></div><div class="size-cell size-s"><span class="size-track"><i style="width:62.8%"></i></span><b>0.628</b></div><div class="size-cell size-m"><span class="size-track"><i style="width:59.8%"></i></span><b>0.598</b></div><div class="size-cell size-l"><span class="size-track"><i style="width:79.6%"></i></span><b>0.796</b></div></div><div class="size-row"><div class="size-name"><strong>Deformable DETR · ResNet-50</strong><small>202609290743 · 8× NVIDIA A800-SXM4-80GB</small></div><div class="size-cell size-s"><span class="size-track"><i style="width:52.7%"></i></span><b>0.527</b></div><div class="size-cell size-m"><span class="size-track"><i style="width:58.8%"></i></span><b>0.588</b></div><div class="size-cell size-l"><span class="size-track"><i style="width:79.8%"></i></span><b>0.798</b></div></div><div class="size-row"><div class="size-name"><strong>Faster R-CNN · ResNet-101</strong><small>202609282002 · 8× NVIDIA A800-SXM4-80GB</small></div><div class="size-cell size-s"><span class="size-track"><i style="width:48.0%"></i></span><b>0.480</b></div><div class="size-cell size-m"><span class="size-track"><i style="width:61.3%"></i></span><b>0.613</b></div><div class="size-cell size-l"><span class="size-track"><i style="width:79.1%"></i></span><b>0.791</b></div></div><div class="size-row"><div class="size-name"><strong>Faster R-CNN · ResNet-101</strong><small>202609280915 · NVIDIA GeForce RTX 3090</small></div><div class="size-cell size-s"><span class="size-track"><i style="width:56.8%"></i></span><b>0.568</b></div><div class="size-cell size-m"><span class="size-track"><i style="width:58.7%"></i></span><b>0.587</b></div><div class="size-cell size-l"><span class="size-track"><i style="width:79.1%"></i></span><b>0.791</b></div></div><div class="size-row"><div class="size-name"><strong>Deformable DETR · ResNet-50</strong><small>202609281936 · 8× NVIDIA A800-SXM4-80GB</small></div><div class="size-cell size-s"><span class="size-track"><i style="width:49.2%"></i></span><b>0.492</b></div><div class="size-cell size-m"><span class="size-track"><i style="width:54.9%"></i></span><b>0.549</b></div><div class="size-cell size-l"><span class="size-track"><i style="width:79.1%"></i></span><b>0.791</b></div></div><div class="size-row"><div class="size-name"><strong>Faster R-CNN · ResNet-101</strong><small>202609282108 · 2× NVIDIA A800-SXM4-80GB</small></div><div class="size-cell size-s"><span class="size-track"><i style="width:48.7%"></i></span><b>0.487</b></div><div class="size-cell size-m"><span class="size-track"><i style="width:61.1%"></i></span><b>0.611</b></div><div class="size-cell size-l"><span class="size-track"><i style="width:78.4%"></i></span><b>0.784</b></div></div><div class="size-row"><div class="size-name"><strong>Deformable DETR · ResNet-50</strong><small>202609271111 · NVIDIA GeForce RTX 3090</small></div><div class="size-cell size-s"><span class="size-track"><i style="width:25.6%"></i></span><b>0.256</b></div><div class="size-cell size-m"><span class="size-track"><i style="width:40.7%"></i></span><b>0.407</b></div><div class="size-cell size-l"><span class="size-track"><i style="width:69.9%"></i></span><b>0.699</b></div></div><div class="size-row"><div class="size-name"><strong>Deformable DETR · ResNet-50</strong><small>202609291554 · 2× NVIDIA GeForce RTX 3090</small></div><div class="size-cell size-s"><span class="size-track"><i style="width:0.3%"></i></span><b>0.003</b></div><div class="size-cell size-m"><span class="size-track"><i style="width:2.2%"></i></span><b>0.022</b></div><div class="size-cell size-l"><span class="size-track"><i style="width:3.4%"></i></span><b>0.034</b></div></div><div class="size-row"><div class="size-name"><strong>Deformable DETR · ResNet-50</strong><small>202609251403 · NVIDIA GeForce RTX 3090</small></div><div class="size-cell size-s"><span class="size-track"><i style="width:0.0%"></i></span><b>0.000</b></div><div class="size-cell size-m"><span class="size-track"><i style="width:0.0%"></i></span><b>0.000</b></div><div class="size-cell size-l"><span class="size-track"><i style="width:0.2%"></i></span><b>0.002</b></div></div>
+        </div>
+        <p class="callout compact"><strong>面积分桶：</strong>COCO small 为面积小于 32² px，medium 为 32²–96² px，large 为不小于 96² px。记录了离线图像放大的运行可能同时缩放标注框及面积，使部分实例跨越分桶边界；因此尺寸 AP 跨数据版本比较时应同时查看“离线预处理”。</p>
+      </article>
+    </section>
+
+    <section aria-labelledby="ledger-title">
+      <div class="section-head"><h2 id="ledger-title">实验台账</h2><p>显存均值是训练日志的代表性进程/每卡采样，不是多卡总显存。AP 列依次显示 mAP / AP50 / AP75。</p></div>
+      <div class="controls" aria-label="实验筛选">
+        <button class="filter" data-filter="all" aria-pressed="true">全部 18</button>
+        <button class="filter" data-filter="yolo26" aria-pressed="false">YOLO26</button>
+        <button class="filter" data-filter="faster-r-cnn" aria-pressed="false">Faster R-CNN</button>
+        <button class="filter" data-filter="deformable-detr" aria-pressed="false">Deformable DETR</button>
+        <button class="filter" data-filter="a800" aria-pressed="false">A800</button>
+        <button class="filter" data-filter="3090" aria-pressed="false">RTX 3090</button>
+      </div>
+      <div class="table-shell">
+        <table>
+          <thead><tr><th>启动时间</th><th>实际模型</th><th>GPU 型号 / 数量</th><th class="numeric">平均显存</th><th class="numeric">训练耗时</th><th>实际训练配置</th><th class="numeric">mAP / AP50 / AP75</th><th class="numeric">AP_S / AP_M / AP_L</th><th>溯源</th></tr></thead>
+          <tbody id="run-table">
+            <tr data-family="faster-r-cnn" data-gpu="3090">
+              <td class="mono nowrap">09-25<br><span class="muted">13:27</span></td>
+              <td><span class="family-dot faster-r-cnn"></span><strong>Faster R-CNN · ResNet-50</strong><br><span class="mono muted">202609251327</span></td>
+              <td>NVIDIA GeForce RTX 3090<br><span class="muted">训练使用 1 卡</span></td>
+              <td class="numeric">6.4 GiB<br><span class="muted">n=1000</span></td>
+              <td class="numeric">5.16 h</td>
+              <td>20 epochs<br>batch 4×1=4<br>SGD · 有效/解析 lr 0.02<br>FP32 · Resize + flip（详见解析后配置快照）<br>未记录离线图像预处理元数据</td>
+              <td class="numeric metric-main">0.773<br><span class="muted">0.943 / 0.885</span></td>
+              <td class="numeric">0.628 / 0.598 / 0.796</td>
+              <td><button class="detail-button" type="button" data-dialog="dialog-202609251327" aria-label="查看 202609251327 的配置证据">查看证据</button></td>
+            </tr>
+            <tr data-family="deformable-detr" data-gpu="3090">
+              <td class="mono nowrap">09-25<br><span class="muted">14:03</span></td>
+              <td><span class="family-dot deformable-detr"></span><strong>Deformable DETR · ResNet-50</strong><br><span class="mono muted">202609251403</span></td>
+              <td>NVIDIA GeForce RTX 3090<br><span class="muted">训练使用 1 卡</span></td>
+              <td class="numeric">8.0 GiB<br><span class="muted">n=5000</span></td>
+              <td class="numeric">26.99 h</td>
+              <td>50 epochs<br>batch 2×1=2<br>AdamW · 有效/解析 lr 0.0002<br>FP32 · 多尺度 RandomChoiceResize + RandomCrop + flip<br>未记录离线图像预处理元数据</td>
+              <td class="numeric metric-main">0.002<br><span class="muted">0.005 / 0.001</span></td>
+              <td class="numeric">0.000 / 0.000 / 0.002</td>
+              <td><button class="detail-button" type="button" data-dialog="dialog-202609251403" aria-label="查看 202609251403 的配置证据">查看证据</button></td>
+            </tr>
+            <tr data-family="faster-r-cnn" data-gpu="3090">
+              <td class="mono nowrap">09-27<br><span class="muted">08:08</span></td>
+              <td><span class="family-dot faster-r-cnn"></span><strong>Faster R-CNN · ResNet-50</strong><br><span class="mono muted">202609270808</span></td>
+              <td>NVIDIA GeForce RTX 3090<br><span class="muted">训练使用 1 卡</span></td>
+              <td class="numeric">6.4 GiB<br><span class="muted">n=1000</span></td>
+              <td class="numeric">5.14 h</td>
+              <td>20 epochs<br>batch 4×1=4<br>SGD · 有效/解析 lr 0.02<br>FP32 · Resize + flip（详见解析后配置快照）<br>离线 lanczos 预处理；短边至少 800，最大放大 2.0×</td>
+              <td class="numeric metric-main">0.774<br><span class="muted">0.943 / 0.889</span></td>
+              <td class="numeric">0.549 / 0.582 / 0.795</td>
+              <td><button class="detail-button" type="button" data-dialog="dialog-202609270808" aria-label="查看 202609270808 的配置证据">查看证据</button></td>
+            </tr>
+            <tr data-family="deformable-detr" data-gpu="3090">
+              <td class="mono nowrap">09-27<br><span class="muted">11:11</span></td>
+              <td><span class="family-dot deformable-detr"></span><strong>Deformable DETR · ResNet-50</strong><br><span class="mono muted">202609271111</span></td>
+              <td>NVIDIA GeForce RTX 3090<br><span class="muted">训练使用 1 卡</span></td>
+              <td class="numeric">8.0 GiB<br><span class="muted">n=5000</span></td>
+              <td class="numeric">27.21 h</td>
+              <td>50 epochs<br>batch 2×1=2<br>AdamW · 有效/解析 lr 1.25e-05<br>FP32 · 多尺度 RandomChoiceResize + RandomCrop + flip<br>未记录离线图像预处理元数据</td>
+              <td class="numeric metric-main">0.657<br><span class="muted">0.908 / 0.767</span></td>
+              <td class="numeric">0.256 / 0.407 / 0.699</td>
+              <td><button class="detail-button" type="button" data-dialog="dialog-202609271111" aria-label="查看 202609271111 的配置证据">查看证据</button></td>
+            </tr>
+            <tr data-family="faster-r-cnn" data-gpu="3090">
+              <td class="mono nowrap">09-28<br><span class="muted">09:15</span></td>
+              <td><span class="family-dot faster-r-cnn"></span><strong>Faster R-CNN · ResNet-101</strong><br><span class="mono muted">202609280915</span></td>
+              <td>NVIDIA GeForce RTX 3090<br><span class="muted">训练使用 1 卡</span></td>
+              <td class="numeric">9.8 GiB<br><span class="muted">n=1000</span></td>
+              <td class="numeric">6.64 h</td>
+              <td>20 epochs<br>batch 4×1=4<br>SGD · 有效/解析 lr 0.0025<br>FP32 · Resize + flip（详见解析后配置快照）<br>未记录离线图像预处理元数据</td>
+              <td class="numeric metric-main">0.763<br><span class="muted">0.944 / 0.879</span></td>
+              <td class="numeric">0.568 / 0.587 / 0.791</td>
+              <td><button class="detail-button" type="button" data-dialog="dialog-202609280915" aria-label="查看 202609280915 的配置证据">查看证据</button></td>
+            </tr>
+            <tr data-family="deformable-detr" data-gpu="a800">
+              <td class="mono nowrap">09-28<br><span class="muted">19:36</span></td>
+              <td><span class="family-dot deformable-detr"></span><strong>Deformable DETR · ResNet-50</strong><br><span class="mono muted">202609281936</span></td>
+              <td>8× NVIDIA A800-SXM4-80GB<br><span class="muted">训练使用 8 卡</span></td>
+              <td class="numeric">17.4 GiB<br><span class="muted">n=300</span></td>
+              <td class="numeric">2.67 h</td>
+              <td>50 epochs<br>batch 4×8=32<br>AdamW · 有效/解析 lr 0.0002<br>FP32 · 多尺度 RandomChoiceResize + RandomCrop + flip<br>未记录离线图像预处理元数据</td>
+              <td class="numeric metric-main">0.761<br><span class="muted">0.965 / 0.880</span></td>
+              <td class="numeric">0.492 / 0.549 / 0.791</td>
+              <td><button class="detail-button" type="button" data-dialog="dialog-202609281936" aria-label="查看 202609281936 的配置证据">查看证据</button></td>
+            </tr>
+            <tr data-family="faster-r-cnn" data-gpu="a800">
+              <td class="mono nowrap">09-28<br><span class="muted">20:02</span></td>
+              <td><span class="family-dot faster-r-cnn"></span><strong>Faster R-CNN · ResNet-101</strong><br><span class="mono muted">202609282002</span></td>
+              <td>8× NVIDIA A800-SXM4-80GB<br><span class="muted">训练使用 8 卡</span></td>
+              <td class="numeric">10.0 GiB<br><span class="muted">n=120</span></td>
+              <td class="numeric">29.4 min</td>
+              <td>20 epochs<br>batch 4×8=32<br>SGD · 有效/解析 lr 0.02<br>FP32 · Resize + flip（详见解析后配置快照）<br>未记录离线图像预处理元数据</td>
+              <td class="numeric metric-main">0.765<br><span class="muted">0.945 / 0.880</span></td>
+              <td class="numeric">0.480 / 0.613 / 0.791</td>
+              <td><button class="detail-button" type="button" data-dialog="dialog-202609282002" aria-label="查看 202609282002 的配置证据">查看证据</button></td>
+            </tr>
+            <tr data-family="faster-r-cnn" data-gpu="a800">
+              <td class="mono nowrap">09-28<br><span class="muted">21:08</span></td>
+              <td><span class="family-dot faster-r-cnn"></span><strong>Faster R-CNN · ResNet-101</strong><br><span class="mono muted">202609282108</span></td>
+              <td>2× NVIDIA A800-SXM4-80GB<br><span class="muted">训练使用 2 卡</span></td>
+              <td class="numeric">10.1 GiB<br><span class="muted">n=240</span></td>
+              <td class="numeric">1.30 h</td>
+              <td>20 epochs<br>batch 8×2=16<br>SGD · 有效/解析 lr 0.01<br>AMP · Resize + flip（详见解析后配置快照）<br>未记录离线图像预处理元数据</td>
+              <td class="numeric metric-main">0.756<br><span class="muted">0.943 / 0.879</span></td>
+              <td class="numeric">0.487 / 0.611 / 0.784</td>
+              <td><button class="detail-button" type="button" data-dialog="dialog-202609282108" aria-label="查看 202609282108 的配置证据">查看证据</button></td>
+            </tr>
+            <tr data-family="faster-r-cnn" data-gpu="a800">
+              <td class="mono nowrap">09-28<br><span class="muted">21:10</span></td>
+              <td><span class="family-dot faster-r-cnn"></span><strong>Faster R-CNN · ResNet-101</strong><br><span class="mono muted">202609282110</span></td>
+              <td>2× NVIDIA A800-SXM4-80GB<br><span class="muted">训练使用 2 卡</span></td>
+              <td class="numeric">19.5 GiB<br><span class="muted">n=120</span></td>
+              <td class="numeric">1.23 h</td>
+              <td>20 epochs<br>batch 16×2=32<br>AdamW · 有效/解析 lr 0.0001<br>AMP · Resize + flip（详见解析后配置快照）<br>未记录离线图像预处理元数据</td>
+              <td class="numeric metric-main">0.783<br><span class="muted">0.944 / 0.887</span></td>
+              <td class="numeric">0.531 / 0.646 / 0.808</td>
+              <td><button class="detail-button" type="button" data-dialog="dialog-202609282110" aria-label="查看 202609282110 的配置证据">查看证据</button></td>
+            </tr>
+            <tr data-family="faster-r-cnn" data-gpu="a800">
+              <td class="mono nowrap">09-29<br><span class="muted">07:29</span></td>
+              <td><span class="family-dot faster-r-cnn"></span><strong>Faster R-CNN · ResNet-101</strong><br><span class="mono muted">202609290729</span></td>
+              <td>NVIDIA A800-SXM4-80GB<br><span class="muted">训练使用 1 卡</span></td>
+              <td class="numeric">37.5 GiB<br><span class="muted">n=300</span></td>
+              <td class="numeric">6.51 h</td>
+              <td>50 epochs<br>batch 32×1=32<br>AdamW · 有效/解析 lr 0.0001<br>AMP · Resize + flip（详见解析后配置快照）<br>未记录离线图像预处理元数据</td>
+              <td class="numeric metric-main">0.783<br><span class="muted">0.942 / 0.882</span></td>
+              <td class="numeric">0.575 / 0.615 / 0.808</td>
+              <td><button class="detail-button" type="button" data-dialog="dialog-202609290729" aria-label="查看 202609290729 的配置证据">查看证据</button></td>
+            </tr>
+            <tr data-family="deformable-detr" data-gpu="a800">
+              <td class="mono nowrap">09-29<br><span class="muted">07:43</span></td>
+              <td><span class="family-dot deformable-detr"></span><strong>Deformable DETR · ResNet-50</strong><br><span class="mono muted">202609290743</span></td>
+              <td>8× NVIDIA A800-SXM4-80GB<br><span class="muted">训练使用 8 卡</span></td>
+              <td class="numeric">17.4 GiB<br><span class="muted">n=300</span></td>
+              <td class="numeric">2.69 h</td>
+              <td>50 epochs<br>batch 4×8=32<br>AdamW · 有效/解析 lr 0.0002<br>FP32 · 多尺度 RandomChoiceResize + RandomCrop + flip<br>未记录离线图像预处理元数据</td>
+              <td class="numeric metric-main">0.768<br><span class="muted">0.963 / 0.885</span></td>
+              <td class="numeric">0.527 / 0.588 / 0.798</td>
+              <td><button class="detail-button" type="button" data-dialog="dialog-202609290743" aria-label="查看 202609290743 的配置证据">查看证据</button></td>
+            </tr>
+            <tr data-family="yolo26" data-gpu="3090">
+              <td class="mono nowrap">09-29<br><span class="muted">09:46</span></td>
+              <td><span class="family-dot yolo26"></span><strong>YOLO26S</strong><br><span class="mono muted">202609290946-02</span></td>
+              <td>2× NVIDIA GeForce RTX 3090<br><span class="muted">训练使用 2 卡</span></td>
+              <td class="numeric">18.0 GiB<br><span class="muted">n=20</span></td>
+              <td class="numeric">9.2 min</td>
+              <td>20 epochs<br>batch 64×2=128<br>AdamW · 有效/解析 lr 0.000714<br>AMP · 640×640；Ultralytics 增强；最后 5 epochs 关闭 Mosaic<br>未记录离线图像预处理元数据<br>img 640</td>
+              <td class="numeric metric-main">0.847<br><span class="muted">0.973 / 0.924</span></td>
+              <td class="numeric">0.647 / 0.683 / 0.871</td>
+              <td><button class="detail-button" type="button" data-dialog="dialog-202609290946-02" aria-label="查看 202609290946-02 的配置证据">查看证据</button></td>
+            </tr>
+            <tr data-family="yolo26" data-gpu="3090">
+              <td class="mono nowrap">09-29<br><span class="muted">10:09</span></td>
+              <td><span class="family-dot yolo26"></span><strong>YOLO26X</strong><br><span class="mono muted">202609291009</span></td>
+              <td>2× NVIDIA GeForce RTX 3090<br><span class="muted">训练使用 2 卡</span></td>
+              <td class="numeric">17.3 GiB<br><span class="muted">n=20</span></td>
+              <td class="numeric">40.0 min</td>
+              <td>20 epochs<br>batch 16×2=32<br>AdamW · 有效/解析 lr 0.000714<br>AMP · 640×640；Ultralytics 增强；最后 5 epochs 关闭 Mosaic<br>未记录离线图像预处理元数据<br>img 640</td>
+              <td class="numeric metric-main">0.865<br><span class="muted">0.978 / 0.931</span></td>
+              <td class="numeric">0.683 / 0.727 / 0.884</td>
+              <td><button class="detail-button" type="button" data-dialog="dialog-202609291009" aria-label="查看 202609291009 的配置证据">查看证据</button></td>
+            </tr>
+            <tr data-family="yolo26" data-gpu="3090">
+              <td class="mono nowrap">09-29<br><span class="muted">11:56</span></td>
+              <td><span class="family-dot yolo26"></span><strong>YOLO26X</strong><br><span class="mono muted">202609291156</span></td>
+              <td>2× NVIDIA GeForce RTX 3090<br><span class="muted">训练使用 2 卡</span></td>
+              <td class="numeric">17.3 GiB<br><span class="muted">n=20</span></td>
+              <td class="numeric">40.2 min</td>
+              <td>20 epochs<br>batch 16×2=32<br>AdamW · 有效/解析 lr 0.000714<br>AMP · 640×640；Ultralytics 增强；最后 5 epochs 关闭 Mosaic<br>离线 lanczos 预处理；短边至少 800，最大放大 2.0×<br>img 640</td>
+              <td class="numeric metric-main">0.867<br><span class="muted">0.978 / 0.939</span></td>
+              <td class="numeric">0.597 / 0.680 / 0.885</td>
+              <td><button class="detail-button" type="button" data-dialog="dialog-202609291156" aria-label="查看 202609291156 的配置证据">查看证据</button></td>
+            </tr>
+            <tr data-family="yolo26" data-gpu="a800">
+              <td class="mono nowrap">09-29<br><span class="muted">12:28</span></td>
+              <td><span class="family-dot yolo26"></span><strong>YOLO26X</strong><br><span class="mono muted">202609291228</span></td>
+              <td>2× NVIDIA A800-SXM4-80GB<br><span class="muted">训练使用 2 卡</span></td>
+              <td class="numeric">62.7 GiB<br><span class="muted">n=20</span></td>
+              <td class="numeric">16.1 min</td>
+              <td>20 epochs<br>batch 64×2=128<br>AdamW · 有效/解析 lr 0.000714<br>AMP · 640×640；Ultralytics 增强；最后 5 epochs 关闭 Mosaic<br>未记录离线图像预处理元数据<br>img 640</td>
+              <td class="numeric metric-main">0.869<br><span class="muted">0.978 / 0.938</span></td>
+              <td class="numeric">0.715 / 0.738 / 0.889</td>
+              <td><button class="detail-button" type="button" data-dialog="dialog-202609291228" aria-label="查看 202609291228 的配置证据">查看证据</button></td>
+            </tr>
+            <tr data-family="yolo26" data-gpu="3090">
+              <td class="mono nowrap">09-29<br><span class="muted">13:46</span></td>
+              <td><span class="family-dot yolo26"></span><strong>YOLO26X</strong><br><span class="mono muted">202609291346</span></td>
+              <td>2× NVIDIA GeForce RTX 3090<br><span class="muted">训练使用 2 卡</span></td>
+              <td class="numeric">17.3 GiB<br><span class="muted">n=50</span></td>
+              <td class="numeric">1.61 h</td>
+              <td>50 epochs<br>batch 16×2=32<br>AdamW · 有效/解析 lr 0.000714<br>AMP · 640×640；Ultralytics 增强；最后 5 epochs 关闭 Mosaic<br>未记录离线图像预处理元数据<br>img 640</td>
+              <td class="numeric metric-main">0.872<br><span class="muted">0.979 / 0.937</span></td>
+              <td class="numeric">0.719 / 0.719 / 0.891</td>
+              <td><button class="detail-button" type="button" data-dialog="dialog-202609291346" aria-label="查看 202609291346 的配置证据">查看证据</button></td>
+            </tr>
+            <tr data-family="yolo26" data-gpu="a800">
+              <td class="mono nowrap">09-29<br><span class="muted">13:50</span></td>
+              <td><span class="family-dot yolo26"></span><strong>YOLO26X</strong><br><span class="mono muted">202609291350</span></td>
+              <td>2× NVIDIA A800-SXM4-80GB<br><span class="muted">训练使用 2 卡</span></td>
+              <td class="numeric">62.8 GiB<br><span class="muted">n=50</span></td>
+              <td class="numeric">37.4 min</td>
+              <td>50 epochs<br>batch 64×2=128<br>AdamW · 有效/解析 lr 0.000714<br>AMP · 640×640；Ultralytics 增强；最后 5 epochs 关闭 Mosaic<br>未记录离线图像预处理元数据<br>img 640</td>
+              <td class="numeric metric-main">0.877<br><span class="muted">0.980 / 0.939</span></td>
+              <td class="numeric">0.723 / 0.743 / 0.895</td>
+              <td><button class="detail-button" type="button" data-dialog="dialog-202609291350" aria-label="查看 202609291350 的配置证据">查看证据</button></td>
+            </tr>
+            <tr data-family="deformable-detr" data-gpu="3090">
+              <td class="mono nowrap">09-29<br><span class="muted">15:54</span></td>
+              <td><span class="family-dot deformable-detr"></span><strong>Deformable DETR · ResNet-50</strong><br><span class="mono muted">202609291554</span></td>
+              <td>2× NVIDIA GeForce RTX 3090<br><span class="muted">训练使用 2 卡</span></td>
+              <td class="numeric">17.6 GiB<br><span class="muted">n=400</span></td>
+              <td class="numeric">6.03 h</td>
+              <td>50 epochs<br>batch 12×2=24<br>AdamW · 有效/解析 lr 0.00015<br>FP32 · CachedMosaic + affine/HSV/flip；模型输入约 640×640<br>未记录离线图像预处理元数据</td>
+              <td class="numeric metric-main">0.032<br><span class="muted">0.161 / 0.003</span></td>
+              <td class="numeric">0.003 / 0.022 / 0.034</td>
+              <td><button class="detail-button" type="button" data-dialog="dialog-202609291554" aria-label="查看 202609291554 的配置证据">查看证据</button></td>
+            </tr></tbody>
+        </table>
+      </div>
+      <p id="filter-status" class="footnote" role="status" aria-live="polite">显示 18 项实验。</p>
+    </section>
+
+    <section aria-labelledby="method-title">
+      <div class="section-head"><h2 id="method-title">口径与限制</h2><p>报告生成器可重复运行；当 outputs 中的日志或配置更新时，重新生成即可刷新所有数值。</p></div>
+      <div class="method-grid">
+        <article class="method"><h3>配置确认</h3><p>MMDetection 的 detector、backbone、epoch、batch、优化器、学习率、调度器、精度与增强均从该 run 的解析后 <code>outputs/…/config.py</code> 提取。YOLO 的模型、epoch、batch、输入尺寸、AMP 与增强从该 run 的 <code>outputs/…/config.yaml</code> 提取；optimizer=auto 的最终解析结果来自同 run 的训练摘要。</p></article>
+        <article class="method"><h3>显存均值</h3><p>MMDetection 对训练阶段所有 <code>Epoch(train) ... memory:</code> 样本取算术平均并由 MiB 换算 GiB；YOLO 对每 epoch 末的 <code>GPU_mem</code> 取平均。分布式日志只提供代表性进程值，因此不乘 GPU 数。</p></article>
+        <article class="method"><h3>训练耗时</h3><p>使用 manifest 中 <code>training → trained</code> 的带时区时间戳相减，严格排除准备、独立验证推理、课程 evaluator、测试推理与提交导出的耗时。</p></article>
+      </div>
+      <p class="callout"><strong>解释边界：</strong>这些运行并非严格单变量消融。模型家族、参数量、GPU 型号/数量、每卡 batch、全局 batch、优化器与 epoch 经常同时变化。报告可用于筛选候选方案和发现异常，但因果判断需要固定其他变量后重跑。</p>
+    </section>
+  </main>
+  
+            <dialog id="dialog-202609251403">
+              <form method="dialog"><button class="dialog-close" aria-label="关闭">×</button></form>
+              <p class="eyebrow">实验 202609251403</p>
+              <h2>Deformable DETR · ResNet-50</h2>
+              
+              <div class="detail-grid">
+                <div><span>GPU</span><strong>NVIDIA GeForce RTX 3090 · 1 卡</strong></div>
+                <div><span>训练耗时</span><strong>26 小时 59 分</strong></div>
+                <div><span>平均显存</span><strong>8.0 GiB</strong><small>Epoch(train) 日志 memory，5000 个样本，范围 7.2–11.4 GiB</small></div>
+                <div><span>验证指标</span><strong>mAP 0.002</strong><small>AP50 0.005 · AP75 0.001</small></div>
+                <div><span>尺寸 AP</span><strong>S 0.000 · M 0.000 · L 0.002</strong><small>IoU 0.50:0.95，maxDets=100</small></div>
+                <div><span>Batch</span><strong>2 / 卡 · 全局 2</strong></div>
+                <div><span>训练周期</span><strong>50 epochs</strong></div>
+              </div>
+              <h3>实际配置摘要</h3>
+              <dl class="config-list">
+                <dt>优化器</dt><dd>AdamW，有效/解析 lr=0.0002；weight decay=0.0001<br><small>配置值（未自动缩放）</small></dd>
+                <dt>学习率缩放</dt><dd>关闭（base_batch_size=32）</dd>
+                <dt>调度器</dt><dd>MultiStep milestones=[40], γ=0.1，end=50</dd>
+                <dt>数值精度</dt><dd>FP32</dd>
+                <dt>训练输入与增强</dt><dd>多尺度 RandomChoiceResize + RandomCrop + flip</dd>
+                <dt>离线预处理</dt><dd>未记录离线图像预处理元数据</dd>
+                <dt>配置快照</dt><dd><code>outputs/20260925/deformable_detr_r50/202609251403/config.py</code></dd>
+                <dt>高 AP 类别</dt><dd>sofa 0.011；door 0.004；shelf 0.004</dd>
+                <dt>低 AP 类别</dt><dd>mug 0.000；book 0.000；box 0.000</dd>
+              </dl>
+              <h3>证据文件</h3>
+              <ul class="evidence-list"><li><code>outputs/20260925/deformable_detr_r50/202609251403/config.py</code></li><li><code>outputs/20260925/deformable_detr_r50/202609251403/parameters.json</code></li><li><code>outputs/20260925/deformable_detr_r50/202609251403/manifest.json</code></li><li><code>outputs/20260925/deformable_detr_r50/202609251403/environment.txt</code></li><li><code>outputs/20260925/deformable_detr_r50/202609251403/logs/train.log</code></li><li><code>outputs/20260925/deformable_detr_r50/202609251403/logs/metrics.json</code></li><li><code>outputs/20260925/deformable_detr_r50/202609251403/evaluation/val_metrics.txt</code></li></ul>
+              <p class="footnote">权重文件不参与本报告的完整性判断；完成状态来自 manifest 的状态轨迹和指标产物。</p>
+            </dialog>
+            <dialog id="dialog-202609251327">
+              <form method="dialog"><button class="dialog-close" aria-label="关闭">×</button></form>
+              <p class="eyebrow">实验 202609251327</p>
+              <h2>Faster R-CNN · ResNet-50</h2>
+              <p class='callout compact'>环境文件列出 8 张可见 GPU；manifest 与训练命令明确使用 1 张，因此报告按实际训练进程数计数。</p>
+              <div class="detail-grid">
+                <div><span>GPU</span><strong>NVIDIA GeForce RTX 3090 · 1 卡</strong></div>
+                <div><span>训练耗时</span><strong>5 小时 09 分</strong></div>
+                <div><span>平均显存</span><strong>6.4 GiB</strong><small>Epoch(train) 日志 memory，1000 个样本，范围 6.3–11.3 GiB</small></div>
+                <div><span>验证指标</span><strong>mAP 0.773</strong><small>AP50 0.943 · AP75 0.885</small></div>
+                <div><span>尺寸 AP</span><strong>S 0.628 · M 0.598 · L 0.796</strong><small>IoU 0.50:0.95，maxDets=100</small></div>
+                <div><span>Batch</span><strong>4 / 卡 · 全局 4</strong></div>
+                <div><span>训练周期</span><strong>20 epochs</strong></div>
+              </div>
+              <h3>实际配置摘要</h3>
+              <dl class="config-list">
+                <dt>优化器</dt><dd>SGD，有效/解析 lr=0.02；momentum=0.9；weight decay=0.0001<br><small>配置值（未自动缩放）</small></dd>
+                <dt>学习率缩放</dt><dd>关闭（base_batch_size=16, enable=False）</dd>
+                <dt>调度器</dt><dd>Linear warmup 500 iter；MultiStep milestones=[16, 19], γ=0.1，end=20</dd>
+                <dt>数值精度</dt><dd>FP32</dd>
+                <dt>训练输入与增强</dt><dd>Resize + flip（详见解析后配置快照）</dd>
+                <dt>离线预处理</dt><dd>未记录离线图像预处理元数据</dd>
+                <dt>配置快照</dt><dd><code>outputs/20260925/faster_rcnn_r50_fpn_giou_20e/202609251327/config.py</code></dd>
+                <dt>高 AP 类别</dt><dd>mug 0.832；sofa 0.815；door 0.792</dd>
+                <dt>低 AP 类别</dt><dd>chair 0.718；bottle 0.745；shelf 0.749</dd>
+              </dl>
+              <h3>证据文件</h3>
+              <ul class="evidence-list"><li><code>outputs/20260925/faster_rcnn_r50_fpn_giou_20e/202609251327/config.py</code></li><li><code>outputs/20260925/faster_rcnn_r50_fpn_giou_20e/202609251327/parameters.json</code></li><li><code>outputs/20260925/faster_rcnn_r50_fpn_giou_20e/202609251327/manifest.json</code></li><li><code>outputs/20260925/faster_rcnn_r50_fpn_giou_20e/202609251327/environment.txt</code></li><li><code>outputs/20260925/faster_rcnn_r50_fpn_giou_20e/202609251327/logs/train.log</code></li><li><code>outputs/20260925/faster_rcnn_r50_fpn_giou_20e/202609251327/logs/metrics.json</code></li><li><code>outputs/20260925/faster_rcnn_r50_fpn_giou_20e/202609251327/evaluation/val_metrics.txt</code></li></ul>
+              <p class="footnote">权重文件不参与本报告的完整性判断；完成状态来自 manifest 的状态轨迹和指标产物。</p>
+            </dialog>
+            <dialog id="dialog-202609271111">
+              <form method="dialog"><button class="dialog-close" aria-label="关闭">×</button></form>
+              <p class="eyebrow">实验 202609271111</p>
+              <h2>Deformable DETR · ResNet-50</h2>
+              
+              <div class="detail-grid">
+                <div><span>GPU</span><strong>NVIDIA GeForce RTX 3090 · 1 卡</strong></div>
+                <div><span>训练耗时</span><strong>27 小时 12 分</strong></div>
+                <div><span>平均显存</span><strong>8.0 GiB</strong><small>Epoch(train) 日志 memory，5000 个样本，范围 7.2–11.4 GiB</small></div>
+                <div><span>验证指标</span><strong>mAP 0.657</strong><small>AP50 0.908 · AP75 0.767</small></div>
+                <div><span>尺寸 AP</span><strong>S 0.256 · M 0.407 · L 0.699</strong><small>IoU 0.50:0.95，maxDets=100</small></div>
+                <div><span>Batch</span><strong>2 / 卡 · 全局 2</strong></div>
+                <div><span>训练周期</span><strong>50 epochs</strong></div>
+              </div>
+              <h3>实际配置摘要</h3>
+              <dl class="config-list">
+                <dt>优化器</dt><dd>AdamW，有效/解析 lr=1.25e-05；weight decay=0.0001<br><small>由配置值 0.0002 按全局 batch 2/32 缩放</small></dd>
+                <dt>学习率缩放</dt><dd>开启，基准 batch=32</dd>
+                <dt>调度器</dt><dd>MultiStep milestones=[40], γ=0.1，end=50</dd>
+                <dt>数值精度</dt><dd>FP32</dd>
+                <dt>训练输入与增强</dt><dd>多尺度 RandomChoiceResize + RandomCrop + flip</dd>
+                <dt>离线预处理</dt><dd>未记录离线图像预处理元数据</dd>
+                <dt>配置快照</dt><dd><code>outputs/20260927/deformable_detr_r50_tune/202609271111/config.py</code></dd>
+                <dt>高 AP 类别</dt><dd>sofa 0.714；pillow 0.688；door 0.685</dd>
+                <dt>低 AP 类别</dt><dd>chair 0.612；bottle 0.619；shelf 0.628</dd>
+              </dl>
+              <h3>证据文件</h3>
+              <ul class="evidence-list"><li><code>outputs/20260927/deformable_detr_r50_tune/202609271111/config.py</code></li><li><code>outputs/20260927/deformable_detr_r50_tune/202609271111/parameters.json</code></li><li><code>outputs/20260927/deformable_detr_r50_tune/202609271111/manifest.json</code></li><li><code>outputs/20260927/deformable_detr_r50_tune/202609271111/environment.txt</code></li><li><code>outputs/20260927/deformable_detr_r50_tune/202609271111/logs/train.log</code></li><li><code>outputs/20260927/deformable_detr_r50_tune/202609271111/logs/metrics.json</code></li><li><code>outputs/20260927/deformable_detr_r50_tune/202609271111/evaluation/val_metrics.txt</code></li></ul>
+              <p class="footnote">权重文件不参与本报告的完整性判断；完成状态来自 manifest 的状态轨迹和指标产物。</p>
+            </dialog>
+            <dialog id="dialog-202609270808">
+              <form method="dialog"><button class="dialog-close" aria-label="关闭">×</button></form>
+              <p class="eyebrow">实验 202609270808</p>
+              <h2>Faster R-CNN · ResNet-50</h2>
+              
+              <div class="detail-grid">
+                <div><span>GPU</span><strong>NVIDIA GeForce RTX 3090 · 1 卡</strong></div>
+                <div><span>训练耗时</span><strong>5 小时 08 分</strong></div>
+                <div><span>平均显存</span><strong>6.4 GiB</strong><small>Epoch(train) 日志 memory，1000 个样本，范围 6.3–11.3 GiB</small></div>
+                <div><span>验证指标</span><strong>mAP 0.774</strong><small>AP50 0.943 · AP75 0.889</small></div>
+                <div><span>尺寸 AP</span><strong>S 0.549 · M 0.582 · L 0.795</strong><small>IoU 0.50:0.95，maxDets=100</small></div>
+                <div><span>Batch</span><strong>4 / 卡 · 全局 4</strong></div>
+                <div><span>训练周期</span><strong>20 epochs</strong></div>
+              </div>
+              <h3>实际配置摘要</h3>
+              <dl class="config-list">
+                <dt>优化器</dt><dd>SGD，有效/解析 lr=0.02；momentum=0.9；weight decay=0.0001<br><small>配置值（未自动缩放）</small></dd>
+                <dt>学习率缩放</dt><dd>关闭（base_batch_size=16, enable=False）</dd>
+                <dt>调度器</dt><dd>Linear warmup 500 iter；MultiStep milestones=[16, 19], γ=0.1，end=20</dd>
+                <dt>数值精度</dt><dd>FP32</dd>
+                <dt>训练输入与增强</dt><dd>Resize + flip（详见解析后配置快照）</dd>
+                <dt>离线预处理</dt><dd>离线 lanczos 预处理；短边至少 800，最大放大 2.0×</dd>
+                <dt>配置快照</dt><dd><code>outputs/20260927/faster_rcnn_r50_fpn_giou_20e/202609270808/config.py</code></dd>
+                <dt>高 AP 类别</dt><dd>mug 0.819；sofa 0.809；door 0.804</dd>
+                <dt>低 AP 类别</dt><dd>chair 0.715；bottle 0.752；box 0.755</dd>
+              </dl>
+              <h3>证据文件</h3>
+              <ul class="evidence-list"><li><code>outputs/20260927/faster_rcnn_r50_fpn_giou_20e/202609270808/config.py</code></li><li><code>outputs/20260927/faster_rcnn_r50_fpn_giou_20e/202609270808/parameters.json</code></li><li><code>outputs/20260927/faster_rcnn_r50_fpn_giou_20e/202609270808/manifest.json</code></li><li><code>outputs/20260927/faster_rcnn_r50_fpn_giou_20e/202609270808/environment.txt</code></li><li><code>outputs/20260927/faster_rcnn_r50_fpn_giou_20e/202609270808/logs/train.log</code></li><li><code>outputs/20260927/faster_rcnn_r50_fpn_giou_20e/202609270808/logs/metrics.json</code></li><li><code>outputs/20260927/faster_rcnn_r50_fpn_giou_20e/202609270808/evaluation/val_metrics.txt</code></li></ul>
+              <p class="footnote">权重文件不参与本报告的完整性判断；完成状态来自 manifest 的状态轨迹和指标产物。</p>
+            </dialog>
+            <dialog id="dialog-202609281936">
+              <form method="dialog"><button class="dialog-close" aria-label="关闭">×</button></form>
+              <p class="eyebrow">实验 202609281936</p>
+              <h2>Deformable DETR · ResNet-50</h2>
+              
+              <div class="detail-grid">
+                <div><span>GPU</span><strong>8× NVIDIA A800-SXM4-80GB · 8 卡</strong></div>
+                <div><span>训练耗时</span><strong>2 小时 40 分</strong></div>
+                <div><span>平均显存</span><strong>17.4 GiB</strong><small>Epoch(train) 日志 memory，300 个样本，范围 14.9–22.2 GiB</small></div>
+                <div><span>验证指标</span><strong>mAP 0.761</strong><small>AP50 0.965 · AP75 0.880</small></div>
+                <div><span>尺寸 AP</span><strong>S 0.492 · M 0.549 · L 0.791</strong><small>IoU 0.50:0.95，maxDets=100</small></div>
+                <div><span>Batch</span><strong>4 / 卡 · 全局 32</strong></div>
+                <div><span>训练周期</span><strong>50 epochs</strong></div>
+              </div>
+              <h3>实际配置摘要</h3>
+              <dl class="config-list">
+                <dt>优化器</dt><dd>AdamW，有效/解析 lr=0.0002；weight decay=0.0001<br><small>由配置值 0.0002 按全局 batch 32/32 缩放</small></dd>
+                <dt>学习率缩放</dt><dd>开启，基准 batch=32</dd>
+                <dt>调度器</dt><dd>MultiStep milestones=[40], γ=0.1，end=50</dd>
+                <dt>数值精度</dt><dd>FP32</dd>
+                <dt>训练输入与增强</dt><dd>多尺度 RandomChoiceResize + RandomCrop + flip</dd>
+                <dt>离线预处理</dt><dd>未记录离线图像预处理元数据</dd>
+                <dt>配置快照</dt><dd><code>outputs/20260928/deformable_detr_r50_tune/202609281936/config.py</code></dd>
+                <dt>高 AP 类别</dt><dd>sofa 0.838；door 0.804；mug 0.789</dd>
+                <dt>低 AP 类别</dt><dd>bottle 0.710；chair 0.716；plate 0.735</dd>
+              </dl>
+              <h3>证据文件</h3>
+              <ul class="evidence-list"><li><code>outputs/20260928/deformable_detr_r50_tune/202609281936/config.py</code></li><li><code>outputs/20260928/deformable_detr_r50_tune/202609281936/parameters.json</code></li><li><code>outputs/20260928/deformable_detr_r50_tune/202609281936/manifest.json</code></li><li><code>outputs/20260928/deformable_detr_r50_tune/202609281936/environment.txt</code></li><li><code>outputs/20260928/deformable_detr_r50_tune/202609281936/logs/train.log</code></li><li><code>outputs/20260928/deformable_detr_r50_tune/202609281936/logs/metrics.json</code></li><li><code>outputs/20260928/deformable_detr_r50_tune/202609281936/evaluation/val_metrics.txt</code></li></ul>
+              <p class="footnote">权重文件不参与本报告的完整性判断；完成状态来自 manifest 的状态轨迹和指标产物。</p>
+            </dialog>
+            <dialog id="dialog-202609280915">
+              <form method="dialog"><button class="dialog-close" aria-label="关闭">×</button></form>
+              <p class="eyebrow">实验 202609280915</p>
+              <h2>Faster R-CNN · ResNet-101</h2>
+              
+              <div class="detail-grid">
+                <div><span>GPU</span><strong>NVIDIA GeForce RTX 3090 · 1 卡</strong></div>
+                <div><span>训练耗时</span><strong>6 小时 38 分</strong></div>
+                <div><span>平均显存</span><strong>9.8 GiB</strong><small>Epoch(train) 日志 memory，1000 个样本，范围 9.7–16.9 GiB</small></div>
+                <div><span>验证指标</span><strong>mAP 0.763</strong><small>AP50 0.944 · AP75 0.879</small></div>
+                <div><span>尺寸 AP</span><strong>S 0.568 · M 0.587 · L 0.791</strong><small>IoU 0.50:0.95，maxDets=100</small></div>
+                <div><span>Batch</span><strong>4 / 卡 · 全局 4</strong></div>
+                <div><span>训练周期</span><strong>20 epochs</strong></div>
+              </div>
+              <h3>实际配置摘要</h3>
+              <dl class="config-list">
+                <dt>优化器</dt><dd>SGD，有效/解析 lr=0.0025；momentum=0.9；weight decay=0.0001<br><small>由配置值 0.02 按全局 batch 4/32 缩放</small></dd>
+                <dt>学习率缩放</dt><dd>开启，基准 batch=32</dd>
+                <dt>调度器</dt><dd>Linear warmup 500 iter；MultiStep milestones=[16, 19], γ=0.1，end=20</dd>
+                <dt>数值精度</dt><dd>FP32</dd>
+                <dt>训练输入与增强</dt><dd>Resize + flip（详见解析后配置快照）</dd>
+                <dt>离线预处理</dt><dd>未记录离线图像预处理元数据</dd>
+                <dt>配置快照</dt><dd><code>outputs/20260928/faster_rcnn_r101_fpn_giou_20e/202609280915/config.py</code></dd>
+                <dt>高 AP 类别</dt><dd>mug 0.816；sofa 0.791；door 0.789</dd>
+                <dt>低 AP 类别</dt><dd>chair 0.709；shelf 0.731；bottle 0.733</dd>
+              </dl>
+              <h3>证据文件</h3>
+              <ul class="evidence-list"><li><code>outputs/20260928/faster_rcnn_r101_fpn_giou_20e/202609280915/config.py</code></li><li><code>outputs/20260928/faster_rcnn_r101_fpn_giou_20e/202609280915/parameters.json</code></li><li><code>outputs/20260928/faster_rcnn_r101_fpn_giou_20e/202609280915/manifest.json</code></li><li><code>outputs/20260928/faster_rcnn_r101_fpn_giou_20e/202609280915/environment.txt</code></li><li><code>outputs/20260928/faster_rcnn_r101_fpn_giou_20e/202609280915/logs/train.log</code></li><li><code>outputs/20260928/faster_rcnn_r101_fpn_giou_20e/202609280915/logs/metrics.json</code></li><li><code>outputs/20260928/faster_rcnn_r101_fpn_giou_20e/202609280915/evaluation/val_metrics.txt</code></li></ul>
+              <p class="footnote">权重文件不参与本报告的完整性判断；完成状态来自 manifest 的状态轨迹和指标产物。</p>
+            </dialog>
+            <dialog id="dialog-202609282002">
+              <form method="dialog"><button class="dialog-close" aria-label="关闭">×</button></form>
+              <p class="eyebrow">实验 202609282002</p>
+              <h2>Faster R-CNN · ResNet-101</h2>
+              
+              <div class="detail-grid">
+                <div><span>GPU</span><strong>8× NVIDIA A800-SXM4-80GB · 8 卡</strong></div>
+                <div><span>训练耗时</span><strong>29 分 21 秒</strong></div>
+                <div><span>平均显存</span><strong>10.0 GiB</strong><small>Epoch(train) 日志 memory，120 个样本，范围 10.0–10.0 GiB</small></div>
+                <div><span>验证指标</span><strong>mAP 0.765</strong><small>AP50 0.945 · AP75 0.880</small></div>
+                <div><span>尺寸 AP</span><strong>S 0.480 · M 0.613 · L 0.791</strong><small>IoU 0.50:0.95，maxDets=100</small></div>
+                <div><span>Batch</span><strong>4 / 卡 · 全局 32</strong></div>
+                <div><span>训练周期</span><strong>20 epochs</strong></div>
+              </div>
+              <h3>实际配置摘要</h3>
+              <dl class="config-list">
+                <dt>优化器</dt><dd>SGD，有效/解析 lr=0.02；momentum=0.9；weight decay=0.0001<br><small>由配置值 0.02 按全局 batch 32/32 缩放</small></dd>
+                <dt>学习率缩放</dt><dd>开启，基准 batch=32</dd>
+                <dt>调度器</dt><dd>Linear warmup 500 iter；MultiStep milestones=[16, 19], γ=0.1，end=20</dd>
+                <dt>数值精度</dt><dd>FP32</dd>
+                <dt>训练输入与增强</dt><dd>Resize + flip（详见解析后配置快照）</dd>
+                <dt>离线预处理</dt><dd>未记录离线图像预处理元数据</dd>
+                <dt>配置快照</dt><dd><code>outputs/20260928/faster_rcnn_r101_fpn_giou_20e/202609282002/config.py</code></dd>
+                <dt>高 AP 类别</dt><dd>mug 0.809；sofa 0.805；door 0.789</dd>
+                <dt>低 AP 类别</dt><dd>chair 0.707；bottle 0.737；shelf 0.744</dd>
+              </dl>
+              <h3>证据文件</h3>
+              <ul class="evidence-list"><li><code>outputs/20260928/faster_rcnn_r101_fpn_giou_20e/202609282002/config.py</code></li><li><code>outputs/20260928/faster_rcnn_r101_fpn_giou_20e/202609282002/parameters.json</code></li><li><code>outputs/20260928/faster_rcnn_r101_fpn_giou_20e/202609282002/manifest.json</code></li><li><code>outputs/20260928/faster_rcnn_r101_fpn_giou_20e/202609282002/environment.txt</code></li><li><code>outputs/20260928/faster_rcnn_r101_fpn_giou_20e/202609282002/logs/train.log</code></li><li><code>outputs/20260928/faster_rcnn_r101_fpn_giou_20e/202609282002/logs/metrics.json</code></li><li><code>outputs/20260928/faster_rcnn_r101_fpn_giou_20e/202609282002/evaluation/val_metrics.txt</code></li></ul>
+              <p class="footnote">权重文件不参与本报告的完整性判断；完成状态来自 manifest 的状态轨迹和指标产物。</p>
+            </dialog>
+            <dialog id="dialog-202609282108">
+              <form method="dialog"><button class="dialog-close" aria-label="关闭">×</button></form>
+              <p class="eyebrow">实验 202609282108</p>
+              <h2>Faster R-CNN · ResNet-101</h2>
+              
+              <div class="detail-grid">
+                <div><span>GPU</span><strong>2× NVIDIA A800-SXM4-80GB · 2 卡</strong></div>
+                <div><span>训练耗时</span><strong>1 小时 17 分</strong></div>
+                <div><span>平均显存</span><strong>10.1 GiB</strong><small>Epoch(train) 日志 memory，240 个样本，范围 10.1–10.1 GiB</small></div>
+                <div><span>验证指标</span><strong>mAP 0.756</strong><small>AP50 0.943 · AP75 0.879</small></div>
+                <div><span>尺寸 AP</span><strong>S 0.487 · M 0.611 · L 0.784</strong><small>IoU 0.50:0.95，maxDets=100</small></div>
+                <div><span>Batch</span><strong>8 / 卡 · 全局 16</strong></div>
+                <div><span>训练周期</span><strong>20 epochs</strong></div>
+              </div>
+              <h3>实际配置摘要</h3>
+              <dl class="config-list">
+                <dt>优化器</dt><dd>SGD，有效/解析 lr=0.01；momentum=0.9；weight decay=0.0001<br><small>配置值（未自动缩放）</small></dd>
+                <dt>学习率缩放</dt><dd>关闭（base_batch_size=16, enable=False）</dd>
+                <dt>调度器</dt><dd>Linear warmup 500 iter；MultiStep milestones=[16, 19], γ=0.1，end=20</dd>
+                <dt>数值精度</dt><dd>AMP</dd>
+                <dt>训练输入与增强</dt><dd>Resize + flip（详见解析后配置快照）</dd>
+                <dt>离线预处理</dt><dd>未记录离线图像预处理元数据</dd>
+                <dt>配置快照</dt><dd><code>outputs/20260928/faster_rcnn_r101_fpn_giou_20e_a800_80g/202609282108/config.py</code></dd>
+                <dt>高 AP 类别</dt><dd>sofa 0.808；mug 0.801；door 0.795</dd>
+                <dt>低 AP 类别</dt><dd>chair 0.705；shelf 0.715；bottle 0.728</dd>
+              </dl>
+              <h3>证据文件</h3>
+              <ul class="evidence-list"><li><code>outputs/20260928/faster_rcnn_r101_fpn_giou_20e_a800_80g/202609282108/config.py</code></li><li><code>outputs/20260928/faster_rcnn_r101_fpn_giou_20e_a800_80g/202609282108/parameters.json</code></li><li><code>outputs/20260928/faster_rcnn_r101_fpn_giou_20e_a800_80g/202609282108/manifest.json</code></li><li><code>outputs/20260928/faster_rcnn_r101_fpn_giou_20e_a800_80g/202609282108/environment.txt</code></li><li><code>outputs/20260928/faster_rcnn_r101_fpn_giou_20e_a800_80g/202609282108/logs/train.log</code></li><li><code>outputs/20260928/faster_rcnn_r101_fpn_giou_20e_a800_80g/202609282108/logs/metrics.json</code></li><li><code>outputs/20260928/faster_rcnn_r101_fpn_giou_20e_a800_80g/202609282108/evaluation/val_metrics.txt</code></li></ul>
+              <p class="footnote">权重文件不参与本报告的完整性判断；完成状态来自 manifest 的状态轨迹和指标产物。</p>
+            </dialog>
+            <dialog id="dialog-202609282110">
+              <form method="dialog"><button class="dialog-close" aria-label="关闭">×</button></form>
+              <p class="eyebrow">实验 202609282110</p>
+              <h2>Faster R-CNN · ResNet-101</h2>
+              
+              <div class="detail-grid">
+                <div><span>GPU</span><strong>2× NVIDIA A800-SXM4-80GB · 2 卡</strong></div>
+                <div><span>训练耗时</span><strong>1 小时 13 分</strong></div>
+                <div><span>平均显存</span><strong>19.5 GiB</strong><small>Epoch(train) 日志 memory，120 个样本，范围 19.5–19.5 GiB</small></div>
+                <div><span>验证指标</span><strong>mAP 0.783</strong><small>AP50 0.944 · AP75 0.887</small></div>
+                <div><span>尺寸 AP</span><strong>S 0.531 · M 0.646 · L 0.808</strong><small>IoU 0.50:0.95，maxDets=100</small></div>
+                <div><span>Batch</span><strong>16 / 卡 · 全局 32</strong></div>
+                <div><span>训练周期</span><strong>20 epochs</strong></div>
+              </div>
+              <h3>实际配置摘要</h3>
+              <dl class="config-list">
+                <dt>优化器</dt><dd>AdamW，有效/解析 lr=0.0001；betas=[0.9, 0.999]；weight decay=0.01<br><small>配置值（未自动缩放）</small></dd>
+                <dt>学习率缩放</dt><dd>关闭（base_batch_size=16, enable=False）</dd>
+                <dt>调度器</dt><dd>Linear warmup 500 iter；MultiStep milestones=[16, 19], γ=0.1，end=20</dd>
+                <dt>数值精度</dt><dd>AMP</dd>
+                <dt>训练输入与增强</dt><dd>Resize + flip（详见解析后配置快照）</dd>
+                <dt>离线预处理</dt><dd>未记录离线图像预处理元数据</dd>
+                <dt>配置快照</dt><dd><code>outputs/20260928/faster_rcnn_r101_fpn_giou_20e_adamw_a800_80g/202609282110/config.py</code></dd>
+                <dt>高 AP 类别</dt><dd>door 0.833；mug 0.831；sofa 0.830</dd>
+                <dt>低 AP 类别</dt><dd>chair 0.717；shelf 0.746；bottle 0.751</dd>
+              </dl>
+              <h3>证据文件</h3>
+              <ul class="evidence-list"><li><code>outputs/20260928/faster_rcnn_r101_fpn_giou_20e_adamw_a800_80g/202609282110/config.py</code></li><li><code>outputs/20260928/faster_rcnn_r101_fpn_giou_20e_adamw_a800_80g/202609282110/parameters.json</code></li><li><code>outputs/20260928/faster_rcnn_r101_fpn_giou_20e_adamw_a800_80g/202609282110/manifest.json</code></li><li><code>outputs/20260928/faster_rcnn_r101_fpn_giou_20e_adamw_a800_80g/202609282110/environment.txt</code></li><li><code>outputs/20260928/faster_rcnn_r101_fpn_giou_20e_adamw_a800_80g/202609282110/logs/train.log</code></li><li><code>outputs/20260928/faster_rcnn_r101_fpn_giou_20e_adamw_a800_80g/202609282110/logs/metrics.json</code></li><li><code>outputs/20260928/faster_rcnn_r101_fpn_giou_20e_adamw_a800_80g/202609282110/evaluation/val_metrics.txt</code></li></ul>
+              <p class="footnote">权重文件不参与本报告的完整性判断；完成状态来自 manifest 的状态轨迹和指标产物。</p>
+            </dialog>
+            <dialog id="dialog-202609290743">
+              <form method="dialog"><button class="dialog-close" aria-label="关闭">×</button></form>
+              <p class="eyebrow">实验 202609290743</p>
+              <h2>Deformable DETR · ResNet-50</h2>
+              
+              <div class="detail-grid">
+                <div><span>GPU</span><strong>8× NVIDIA A800-SXM4-80GB · 8 卡</strong></div>
+                <div><span>训练耗时</span><strong>2 小时 41 分</strong></div>
+                <div><span>平均显存</span><strong>17.4 GiB</strong><small>Epoch(train) 日志 memory，300 个样本，范围 14.9–22.2 GiB</small></div>
+                <div><span>验证指标</span><strong>mAP 0.768</strong><small>AP50 0.963 · AP75 0.885</small></div>
+                <div><span>尺寸 AP</span><strong>S 0.527 · M 0.588 · L 0.798</strong><small>IoU 0.50:0.95，maxDets=100</small></div>
+                <div><span>Batch</span><strong>4 / 卡 · 全局 32</strong></div>
+                <div><span>训练周期</span><strong>50 epochs</strong></div>
+              </div>
+              <h3>实际配置摘要</h3>
+              <dl class="config-list">
+                <dt>优化器</dt><dd>AdamW，有效/解析 lr=0.0002；betas=[0.9, 0.999]；weight decay=0.0001<br><small>由配置值 0.0002 按全局 batch 32/32 缩放</small></dd>
+                <dt>学习率缩放</dt><dd>开启，基准 batch=32</dd>
+                <dt>调度器</dt><dd>MultiStep milestones=[40], γ=0.1，end=50</dd>
+                <dt>数值精度</dt><dd>FP32</dd>
+                <dt>训练输入与增强</dt><dd>多尺度 RandomChoiceResize + RandomCrop + flip</dd>
+                <dt>离线预处理</dt><dd>未记录离线图像预处理元数据</dd>
+                <dt>配置快照</dt><dd><code>outputs/20260929/deformable_detr_r50_tune_adamw_4x8/202609290743/config.py</code></dd>
+                <dt>高 AP 类别</dt><dd>sofa 0.835；door 0.816；mug 0.791</dd>
+                <dt>低 AP 类别</dt><dd>bottle 0.720；chair 0.737；box 0.742</dd>
+              </dl>
+              <h3>证据文件</h3>
+              <ul class="evidence-list"><li><code>outputs/20260929/deformable_detr_r50_tune_adamw_4x8/202609290743/config.py</code></li><li><code>outputs/20260929/deformable_detr_r50_tune_adamw_4x8/202609290743/parameters.json</code></li><li><code>outputs/20260929/deformable_detr_r50_tune_adamw_4x8/202609290743/manifest.json</code></li><li><code>outputs/20260929/deformable_detr_r50_tune_adamw_4x8/202609290743/environment.txt</code></li><li><code>outputs/20260929/deformable_detr_r50_tune_adamw_4x8/202609290743/logs/train.log</code></li><li><code>outputs/20260929/deformable_detr_r50_tune_adamw_4x8/202609290743/logs/metrics.json</code></li><li><code>outputs/20260929/deformable_detr_r50_tune_adamw_4x8/202609290743/evaluation/val_metrics.txt</code></li></ul>
+              <p class="footnote">权重文件不参与本报告的完整性判断；完成状态来自 manifest 的状态轨迹和指标产物。</p>
+            </dialog>
+            <dialog id="dialog-202609291554">
+              <form method="dialog"><button class="dialog-close" aria-label="关闭">×</button></form>
+              <p class="eyebrow">实验 202609291554</p>
+              <h2>Deformable DETR · ResNet-50</h2>
+              
+              <div class="detail-grid">
+                <div><span>GPU</span><strong>2× NVIDIA GeForce RTX 3090 · 2 卡</strong></div>
+                <div><span>训练耗时</span><strong>6 小时 01 分</strong></div>
+                <div><span>平均显存</span><strong>17.6 GiB</strong><small>Epoch(train) 日志 memory，400 个样本，范围 17.6–17.6 GiB</small></div>
+                <div><span>验证指标</span><strong>mAP 0.032</strong><small>AP50 0.161 · AP75 0.003</small></div>
+                <div><span>尺寸 AP</span><strong>S 0.003 · M 0.022 · L 0.034</strong><small>IoU 0.50:0.95，maxDets=100</small></div>
+                <div><span>Batch</span><strong>12 / 卡 · 全局 24</strong></div>
+                <div><span>训练周期</span><strong>50 epochs</strong></div>
+              </div>
+              <h3>实际配置摘要</h3>
+              <dl class="config-list">
+                <dt>优化器</dt><dd>AdamW，有效/解析 lr=0.00015；betas=[0.9, 0.999]；weight decay=0.0001<br><small>由配置值 0.0002 按全局 batch 24/32 缩放</small></dd>
+                <dt>学习率缩放</dt><dd>开启，基准 batch=32</dd>
+                <dt>调度器</dt><dd>MultiStep milestones=[40], γ=0.1，end=50</dd>
+                <dt>数值精度</dt><dd>FP32</dd>
+                <dt>训练输入与增强</dt><dd>CachedMosaic + affine/HSV/flip；模型输入约 640×640</dd>
+                <dt>离线预处理</dt><dd>未记录离线图像预处理元数据</dd>
+                <dt>配置快照</dt><dd><code>outputs/20260929/deformable_detr_r50_tune_adamw_4x8/202609291554/config.py</code></dd>
+                <dt>高 AP 类别</dt><dd>sofa 0.088；door 0.072；shelf 0.053</dd>
+                <dt>低 AP 类别</dt><dd>bottle 0.006；mug 0.007；box 0.008</dd>
+              </dl>
+              <h3>证据文件</h3>
+              <ul class="evidence-list"><li><code>outputs/20260929/deformable_detr_r50_tune_adamw_4x8/202609291554/config.py</code></li><li><code>outputs/20260929/deformable_detr_r50_tune_adamw_4x8/202609291554/parameters.json</code></li><li><code>outputs/20260929/deformable_detr_r50_tune_adamw_4x8/202609291554/manifest.json</code></li><li><code>outputs/20260929/deformable_detr_r50_tune_adamw_4x8/202609291554/environment.txt</code></li><li><code>outputs/20260929/deformable_detr_r50_tune_adamw_4x8/202609291554/logs/train.log</code></li><li><code>outputs/20260929/deformable_detr_r50_tune_adamw_4x8/202609291554/logs/metrics.json</code></li><li><code>outputs/20260929/deformable_detr_r50_tune_adamw_4x8/202609291554/evaluation/val_metrics.txt</code></li></ul>
+              <p class="footnote">权重文件不参与本报告的完整性判断；完成状态来自 manifest 的状态轨迹和指标产物。</p>
+            </dialog>
+            <dialog id="dialog-202609290729">
+              <form method="dialog"><button class="dialog-close" aria-label="关闭">×</button></form>
+              <p class="eyebrow">实验 202609290729</p>
+              <h2>Faster R-CNN · ResNet-101</h2>
+              
+              <div class="detail-grid">
+                <div><span>GPU</span><strong>NVIDIA A800-SXM4-80GB · 1 卡</strong></div>
+                <div><span>训练耗时</span><strong>6 小时 30 分</strong></div>
+                <div><span>平均显存</span><strong>37.5 GiB</strong><small>Epoch(train) 日志 memory，300 个样本，范围 37.5–37.5 GiB</small></div>
+                <div><span>验证指标</span><strong>mAP 0.783</strong><small>AP50 0.942 · AP75 0.882</small></div>
+                <div><span>尺寸 AP</span><strong>S 0.575 · M 0.615 · L 0.808</strong><small>IoU 0.50:0.95，maxDets=100</small></div>
+                <div><span>Batch</span><strong>32 / 卡 · 全局 32</strong></div>
+                <div><span>训练周期</span><strong>50 epochs</strong></div>
+              </div>
+              <h3>实际配置摘要</h3>
+              <dl class="config-list">
+                <dt>优化器</dt><dd>AdamW，有效/解析 lr=0.0001；betas=[0.9, 0.999]；weight decay=0.01<br><small>配置值（未自动缩放）</small></dd>
+                <dt>学习率缩放</dt><dd>关闭（base_batch_size=16, enable=False）</dd>
+                <dt>调度器</dt><dd>Linear warmup 500 iter；MultiStep milestones=[16, 19], γ=0.1，end=20</dd>
+                <dt>数值精度</dt><dd>AMP</dd>
+                <dt>训练输入与增强</dt><dd>Resize + flip（详见解析后配置快照）</dd>
+                <dt>离线预处理</dt><dd>未记录离线图像预处理元数据</dd>
+                <dt>配置快照</dt><dd><code>outputs/20260929/faster_rcnn_r101_fpn_giou_50e_adamw_a800_80g/202609290729/config.py</code></dd>
+                <dt>高 AP 类别</dt><dd>mug 0.833；sofa 0.832；door 0.826</dd>
+                <dt>低 AP 类别</dt><dd>chair 0.732；shelf 0.750；bottle 0.752</dd>
+              </dl>
+              <h3>证据文件</h3>
+              <ul class="evidence-list"><li><code>outputs/20260929/faster_rcnn_r101_fpn_giou_50e_adamw_a800_80g/202609290729/config.py</code></li><li><code>outputs/20260929/faster_rcnn_r101_fpn_giou_50e_adamw_a800_80g/202609290729/parameters.json</code></li><li><code>outputs/20260929/faster_rcnn_r101_fpn_giou_50e_adamw_a800_80g/202609290729/manifest.json</code></li><li><code>outputs/20260929/faster_rcnn_r101_fpn_giou_50e_adamw_a800_80g/202609290729/environment.txt</code></li><li><code>outputs/20260929/faster_rcnn_r101_fpn_giou_50e_adamw_a800_80g/202609290729/logs/train.log</code></li><li><code>outputs/20260929/faster_rcnn_r101_fpn_giou_50e_adamw_a800_80g/202609290729/logs/metrics.json</code></li><li><code>outputs/20260929/faster_rcnn_r101_fpn_giou_50e_adamw_a800_80g/202609290729/evaluation/val_metrics.txt</code></li></ul>
+              <p class="footnote">权重文件不参与本报告的完整性判断；完成状态来自 manifest 的状态轨迹和指标产物。</p>
+            </dialog>
+            <dialog id="dialog-202609290946-02">
+              <form method="dialog"><button class="dialog-close" aria-label="关闭">×</button></form>
+              <p class="eyebrow">实验 202609290946-02</p>
+              <h2>YOLO26S</h2>
+              
+              <div class="detail-grid">
+                <div><span>GPU</span><strong>2× NVIDIA GeForce RTX 3090 · 2 卡</strong></div>
+                <div><span>训练耗时</span><strong>9 分 11 秒</strong></div>
+                <div><span>平均显存</span><strong>18.0 GiB</strong><small>每 epoch 末 GPU_mem，20 个样本，范围 17.9–18.1 GiB</small></div>
+                <div><span>验证指标</span><strong>mAP 0.847</strong><small>AP50 0.973 · AP75 0.924</small></div>
+                <div><span>尺寸 AP</span><strong>S 0.647 · M 0.683 · L 0.871</strong><small>IoU 0.50:0.95，maxDets=100</small></div>
+                <div><span>Batch</span><strong>64 / 卡 · 全局 128</strong></div>
+                <div><span>训练周期</span><strong>20 epochs</strong></div>
+              </div>
+              <h3>实际配置摘要</h3>
+              <dl class="config-list">
+                <dt>优化器</dt><dd>AdamW，有效/解析 lr=0.000714；parameter-group weight decay=0/0.001<br><small>训练时解析值</small></dd>
+                <dt>学习率缩放</dt><dd>不适用（Ultralytics optimizer=auto）</dd>
+                <dt>调度器</dt><dd>Ultralytics 默认调度；warmup 3 epochs</dd>
+                <dt>数值精度</dt><dd>AMP</dd>
+                <dt>训练输入与增强</dt><dd>640×640；Ultralytics 增强；最后 5 epochs 关闭 Mosaic</dd>
+                <dt>离线预处理</dt><dd>未记录离线图像预处理元数据</dd>
+                <dt>配置快照</dt><dd><code>outputs/20260929/yolo26s_20e/202609290946/config.yaml</code></dd>
+                <dt>高 AP 类别</dt><dd>sofa 0.885；door 0.881；shelf 0.871</dd>
+                <dt>低 AP 类别</dt><dd>bottle 0.805；chair 0.820；box 0.820</dd>
+              </dl>
+              <h3>证据文件</h3>
+              <ul class="evidence-list"><li><code>outputs/20260929/yolo26s_20e/202609290946/config.yaml</code></li><li><code>outputs/20260929/yolo26s_20e/202609290946/parameters.json</code></li><li><code>outputs/20260929/yolo26s_20e/202609290946/manifest.json</code></li><li><code>outputs/20260929/yolo26s_20e/202609290946/environment.txt</code></li><li><code>outputs/20260929/yolo26s_20e/202609290946/logs/train.log</code></li><li><code>outputs/20260929/yolo26s_20e/202609290946/logs/metrics.json</code></li><li><code>outputs/20260929/yolo26s_20e/202609290946/evaluation/val_metrics.txt</code></li></ul>
+              <p class="footnote">权重文件不参与本报告的完整性判断；完成状态来自 manifest 的状态轨迹和指标产物。</p>
+            </dialog>
+            <dialog id="dialog-202609291009">
+              <form method="dialog"><button class="dialog-close" aria-label="关闭">×</button></form>
+              <p class="eyebrow">实验 202609291009</p>
+              <h2>YOLO26X</h2>
+              
+              <div class="detail-grid">
+                <div><span>GPU</span><strong>2× NVIDIA GeForce RTX 3090 · 2 卡</strong></div>
+                <div><span>训练耗时</span><strong>39 分 59 秒</strong></div>
+                <div><span>平均显存</span><strong>17.3 GiB</strong><small>每 epoch 末 GPU_mem，20 个样本，范围 16.3–17.5 GiB</small></div>
+                <div><span>验证指标</span><strong>mAP 0.865</strong><small>AP50 0.978 · AP75 0.931</small></div>
+                <div><span>尺寸 AP</span><strong>S 0.683 · M 0.727 · L 0.884</strong><small>IoU 0.50:0.95，maxDets=100</small></div>
+                <div><span>Batch</span><strong>16 / 卡 · 全局 32</strong></div>
+                <div><span>训练周期</span><strong>20 epochs</strong></div>
+              </div>
+              <h3>实际配置摘要</h3>
+              <dl class="config-list">
+                <dt>优化器</dt><dd>AdamW，有效/解析 lr=0.000714；parameter-group weight decay=0/0.0005<br><small>训练时解析值</small></dd>
+                <dt>学习率缩放</dt><dd>不适用（Ultralytics optimizer=auto）</dd>
+                <dt>调度器</dt><dd>Ultralytics 默认调度；warmup 3 epochs</dd>
+                <dt>数值精度</dt><dd>AMP</dd>
+                <dt>训练输入与增强</dt><dd>640×640；Ultralytics 增强；最后 5 epochs 关闭 Mosaic</dd>
+                <dt>离线预处理</dt><dd>未记录离线图像预处理元数据</dd>
+                <dt>配置快照</dt><dd><code>outputs/20260929/yolo26x_20e/202609291009/config.yaml</code></dd>
+                <dt>高 AP 类别</dt><dd>sofa 0.891；mug 0.887；door 0.887</dd>
+                <dt>低 AP 类别</dt><dd>bottle 0.824；chair 0.833；box 0.848</dd>
+              </dl>
+              <h3>证据文件</h3>
+              <ul class="evidence-list"><li><code>outputs/20260929/yolo26x_20e/202609291009/config.yaml</code></li><li><code>outputs/20260929/yolo26x_20e/202609291009/parameters.json</code></li><li><code>outputs/20260929/yolo26x_20e/202609291009/manifest.json</code></li><li><code>outputs/20260929/yolo26x_20e/202609291009/environment.txt</code></li><li><code>outputs/20260929/yolo26x_20e/202609291009/logs/train.log</code></li><li><code>outputs/20260929/yolo26x_20e/202609291009/logs/metrics.json</code></li><li><code>outputs/20260929/yolo26x_20e/202609291009/evaluation/val_metrics.txt</code></li></ul>
+              <p class="footnote">权重文件不参与本报告的完整性判断；完成状态来自 manifest 的状态轨迹和指标产物。</p>
+            </dialog>
+            <dialog id="dialog-202609291156">
+              <form method="dialog"><button class="dialog-close" aria-label="关闭">×</button></form>
+              <p class="eyebrow">实验 202609291156</p>
+              <h2>YOLO26X</h2>
+              
+              <div class="detail-grid">
+                <div><span>GPU</span><strong>2× NVIDIA GeForce RTX 3090 · 2 卡</strong></div>
+                <div><span>训练耗时</span><strong>40 分 12 秒</strong></div>
+                <div><span>平均显存</span><strong>17.3 GiB</strong><small>每 epoch 末 GPU_mem，20 个样本，范围 16.3–17.5 GiB</small></div>
+                <div><span>验证指标</span><strong>mAP 0.867</strong><small>AP50 0.978 · AP75 0.939</small></div>
+                <div><span>尺寸 AP</span><strong>S 0.597 · M 0.680 · L 0.885</strong><small>IoU 0.50:0.95，maxDets=100</small></div>
+                <div><span>Batch</span><strong>16 / 卡 · 全局 32</strong></div>
+                <div><span>训练周期</span><strong>20 epochs</strong></div>
+              </div>
+              <h3>实际配置摘要</h3>
+              <dl class="config-list">
+                <dt>优化器</dt><dd>AdamW，有效/解析 lr=0.000714；parameter-group weight decay=0/0.0005<br><small>训练时解析值</small></dd>
+                <dt>学习率缩放</dt><dd>不适用（Ultralytics optimizer=auto）</dd>
+                <dt>调度器</dt><dd>Ultralytics 默认调度；warmup 3 epochs</dd>
+                <dt>数值精度</dt><dd>AMP</dd>
+                <dt>训练输入与增强</dt><dd>640×640；Ultralytics 增强；最后 5 epochs 关闭 Mosaic</dd>
+                <dt>离线预处理</dt><dd>离线 lanczos 预处理；短边至少 800，最大放大 2.0×</dd>
+                <dt>配置快照</dt><dd><code>outputs/20260929/yolo26x_20e/202609291156/config.yaml</code></dd>
+                <dt>高 AP 类别</dt><dd>door 0.897；sofa 0.895；mug 0.892</dd>
+                <dt>低 AP 类别</dt><dd>bottle 0.826；chair 0.838；box 0.847</dd>
+              </dl>
+              <h3>证据文件</h3>
+              <ul class="evidence-list"><li><code>outputs/20260929/yolo26x_20e/202609291156/config.yaml</code></li><li><code>outputs/20260929/yolo26x_20e/202609291156/parameters.json</code></li><li><code>outputs/20260929/yolo26x_20e/202609291156/manifest.json</code></li><li><code>outputs/20260929/yolo26x_20e/202609291156/environment.txt</code></li><li><code>outputs/20260929/yolo26x_20e/202609291156/logs/train.log</code></li><li><code>outputs/20260929/yolo26x_20e/202609291156/logs/metrics.json</code></li><li><code>outputs/20260929/yolo26x_20e/202609291156/evaluation/val_metrics.txt</code></li></ul>
+              <p class="footnote">权重文件不参与本报告的完整性判断；完成状态来自 manifest 的状态轨迹和指标产物。</p>
+            </dialog>
+            <dialog id="dialog-202609291228">
+              <form method="dialog"><button class="dialog-close" aria-label="关闭">×</button></form>
+              <p class="eyebrow">实验 202609291228</p>
+              <h2>YOLO26X</h2>
+              
+              <div class="detail-grid">
+                <div><span>GPU</span><strong>2× NVIDIA A800-SXM4-80GB · 2 卡</strong></div>
+                <div><span>训练耗时</span><strong>16 分 06 秒</strong></div>
+                <div><span>平均显存</span><strong>62.7 GiB</strong><small>每 epoch 末 GPU_mem，20 个样本，范围 61.8–62.9 GiB</small></div>
+                <div><span>验证指标</span><strong>mAP 0.869</strong><small>AP50 0.978 · AP75 0.938</small></div>
+                <div><span>尺寸 AP</span><strong>S 0.715 · M 0.738 · L 0.889</strong><small>IoU 0.50:0.95，maxDets=100</small></div>
+                <div><span>Batch</span><strong>64 / 卡 · 全局 128</strong></div>
+                <div><span>训练周期</span><strong>20 epochs</strong></div>
+              </div>
+              <h3>实际配置摘要</h3>
+              <dl class="config-list">
+                <dt>优化器</dt><dd>AdamW，有效/解析 lr=0.000714；parameter-group weight decay=0/0.001<br><small>训练时解析值</small></dd>
+                <dt>学习率缩放</dt><dd>不适用（Ultralytics optimizer=auto）</dd>
+                <dt>调度器</dt><dd>Ultralytics 默认调度；warmup 3 epochs</dd>
+                <dt>数值精度</dt><dd>AMP</dd>
+                <dt>训练输入与增强</dt><dd>640×640；Ultralytics 增强；最后 5 epochs 关闭 Mosaic</dd>
+                <dt>离线预处理</dt><dd>未记录离线图像预处理元数据</dd>
+                <dt>配置快照</dt><dd><code>outputs/20260929/yolo26x_20e/202609291228/config.yaml</code></dd>
+                <dt>高 AP 类别</dt><dd>sofa 0.904；mug 0.892；door 0.890</dd>
+                <dt>低 AP 类别</dt><dd>bottle 0.828；chair 0.836；box 0.852</dd>
+              </dl>
+              <h3>证据文件</h3>
+              <ul class="evidence-list"><li><code>outputs/20260929/yolo26x_20e/202609291228/config.yaml</code></li><li><code>outputs/20260929/yolo26x_20e/202609291228/parameters.json</code></li><li><code>outputs/20260929/yolo26x_20e/202609291228/manifest.json</code></li><li><code>outputs/20260929/yolo26x_20e/202609291228/environment.txt</code></li><li><code>outputs/20260929/yolo26x_20e/202609291228/logs/train.log</code></li><li><code>outputs/20260929/yolo26x_20e/202609291228/logs/metrics.json</code></li><li><code>outputs/20260929/yolo26x_20e/202609291228/evaluation/val_metrics.txt</code></li></ul>
+              <p class="footnote">权重文件不参与本报告的完整性判断；完成状态来自 manifest 的状态轨迹和指标产物。</p>
+            </dialog>
+            <dialog id="dialog-202609291346">
+              <form method="dialog"><button class="dialog-close" aria-label="关闭">×</button></form>
+              <p class="eyebrow">实验 202609291346</p>
+              <h2>YOLO26X</h2>
+              
+              <div class="detail-grid">
+                <div><span>GPU</span><strong>2× NVIDIA GeForce RTX 3090 · 2 卡</strong></div>
+                <div><span>训练耗时</span><strong>1 小时 36 分</strong></div>
+                <div><span>平均显存</span><strong>17.3 GiB</strong><small>每 epoch 末 GPU_mem，50 个样本，范围 16.3–17.5 GiB</small></div>
+                <div><span>验证指标</span><strong>mAP 0.872</strong><small>AP50 0.979 · AP75 0.937</small></div>
+                <div><span>尺寸 AP</span><strong>S 0.719 · M 0.719 · L 0.891</strong><small>IoU 0.50:0.95，maxDets=100</small></div>
+                <div><span>Batch</span><strong>16 / 卡 · 全局 32</strong></div>
+                <div><span>训练周期</span><strong>50 epochs</strong></div>
+              </div>
+              <h3>实际配置摘要</h3>
+              <dl class="config-list">
+                <dt>优化器</dt><dd>AdamW，有效/解析 lr=0.000714；parameter-group weight decay=0/0.0005<br><small>训练时解析值</small></dd>
+                <dt>学习率缩放</dt><dd>不适用（Ultralytics optimizer=auto）</dd>
+                <dt>调度器</dt><dd>Ultralytics 默认调度；warmup 3 epochs</dd>
+                <dt>数值精度</dt><dd>AMP</dd>
+                <dt>训练输入与增强</dt><dd>640×640；Ultralytics 增强；最后 5 epochs 关闭 Mosaic</dd>
+                <dt>离线预处理</dt><dd>未记录离线图像预处理元数据</dd>
+                <dt>配置快照</dt><dd><code>outputs/20260929/yolo26x_50e/202609291346/config.yaml</code></dd>
+                <dt>高 AP 类别</dt><dd>mug 0.896；door 0.892；pillow 0.891</dd>
+                <dt>低 AP 类别</dt><dd>chair 0.837；bottle 0.838；box 0.859</dd>
+              </dl>
+              <h3>证据文件</h3>
+              <ul class="evidence-list"><li><code>outputs/20260929/yolo26x_50e/202609291346/config.yaml</code></li><li><code>outputs/20260929/yolo26x_50e/202609291346/parameters.json</code></li><li><code>outputs/20260929/yolo26x_50e/202609291346/manifest.json</code></li><li><code>outputs/20260929/yolo26x_50e/202609291346/environment.txt</code></li><li><code>outputs/20260929/yolo26x_50e/202609291346/logs/train.log</code></li><li><code>outputs/20260929/yolo26x_50e/202609291346/logs/metrics.json</code></li><li><code>outputs/20260929/yolo26x_50e/202609291346/evaluation/val_metrics.txt</code></li></ul>
+              <p class="footnote">权重文件不参与本报告的完整性判断；完成状态来自 manifest 的状态轨迹和指标产物。</p>
+            </dialog>
+            <dialog id="dialog-202609291350">
+              <form method="dialog"><button class="dialog-close" aria-label="关闭">×</button></form>
+              <p class="eyebrow">实验 202609291350</p>
+              <h2>YOLO26X</h2>
+              
+              <div class="detail-grid">
+                <div><span>GPU</span><strong>2× NVIDIA A800-SXM4-80GB · 2 卡</strong></div>
+                <div><span>训练耗时</span><strong>37 分 25 秒</strong></div>
+                <div><span>平均显存</span><strong>62.8 GiB</strong><small>每 epoch 末 GPU_mem，50 个样本，范围 61.8–62.9 GiB</small></div>
+                <div><span>验证指标</span><strong>mAP 0.877</strong><small>AP50 0.980 · AP75 0.939</small></div>
+                <div><span>尺寸 AP</span><strong>S 0.723 · M 0.743 · L 0.895</strong><small>IoU 0.50:0.95，maxDets=100</small></div>
+                <div><span>Batch</span><strong>64 / 卡 · 全局 128</strong></div>
+                <div><span>训练周期</span><strong>50 epochs</strong></div>
+              </div>
+              <h3>实际配置摘要</h3>
+              <dl class="config-list">
+                <dt>优化器</dt><dd>AdamW，有效/解析 lr=0.000714；parameter-group weight decay=0/0.001<br><small>训练时解析值</small></dd>
+                <dt>学习率缩放</dt><dd>不适用（Ultralytics optimizer=auto）</dd>
+                <dt>调度器</dt><dd>Ultralytics 默认调度；warmup 3 epochs</dd>
+                <dt>数值精度</dt><dd>AMP</dd>
+                <dt>训练输入与增强</dt><dd>640×640；Ultralytics 增强；最后 5 epochs 关闭 Mosaic</dd>
+                <dt>离线预处理</dt><dd>未记录离线图像预处理元数据</dd>
+                <dt>配置快照</dt><dd><code>outputs/20260929/yolo26x_50e/202609291350/config.yaml</code></dd>
+                <dt>高 AP 类别</dt><dd>door 0.910；mug 0.901；sofa 0.896</dd>
+                <dt>低 AP 类别</dt><dd>bottle 0.837；chair 0.852；box 0.858</dd>
+              </dl>
+              <h3>证据文件</h3>
+              <ul class="evidence-list"><li><code>outputs/20260929/yolo26x_50e/202609291350/config.yaml</code></li><li><code>outputs/20260929/yolo26x_50e/202609291350/parameters.json</code></li><li><code>outputs/20260929/yolo26x_50e/202609291350/manifest.json</code></li><li><code>outputs/20260929/yolo26x_50e/202609291350/environment.txt</code></li><li><code>outputs/20260929/yolo26x_50e/202609291350/logs/train.log</code></li><li><code>outputs/20260929/yolo26x_50e/202609291350/logs/metrics.json</code></li><li><code>outputs/20260929/yolo26x_50e/202609291350/evaluation/val_metrics.txt</code></li></ul>
+              <p class="footnote">权重文件不参与本报告的完整性判断；完成状态来自 manifest 的状态轨迹和指标产物。</p>
+            </dialog>
+  <footer><div class="wrap"><p>生成时间：2026-10-08T09:35:23+08:00 · 数据范围：outputs/20260925—20260929 · 权重文件不参与检查</p></div></footer>
+  <script id="report-data" type="application/json">[{"id": "202609251403", "date": "2026-09-25", "time": "14:03", "started_at": "2026-09-25T14:03:02+08:00", "status": "completed", "stage": "baseline", "family": "Deformable DETR", "model": "Deformable DETR · ResNet-50", "pipeline": "deformable_detr_r50", "gpu_count": 1, "gpu": "NVIDIA GeForce RTX 3090", "visible_gpu_count": 1, "training_seconds": 97170.0, "duration": "26 小时 59 分", "duration_compact": "26.99 h", "training_hours": 26.991666666666667, "memory_gib": 7.9671947265625, "memory_min_gib": 7.22265625, "memory_max_gib": 11.4140625, "memory_samples": 5000, "memory_method": "Epoch(train) 日志 memory", "epochs": 50, "per_gpu_batch": 2, "global_batch": 2, "optimizer": "AdamW", "lr": "0.0002", "configured_lr": "0.0002", "lr_note": "配置值（未自动缩放）", "optimizer_extra": "weight decay=0.0001", "precision": "FP32", "augmentation": "多尺度 RandomChoiceResize + RandomCrop + flip", "preprocessing": "未记录离线图像预处理元数据", "scheduler": "MultiStep milestones=[40], γ=0.1，end=50", "auto_scale": "关闭（base_batch_size=32）", "auto_scale_enabled": false, "auto_scale_base": 32, "image_size": null, "map": 0.002, "ap50": 0.005, "ap75": 0.001, "ap_s": 0.0, "ap_m": 0.0, "ap_l": 0.002, "top_classes": [["sofa", 0.0114], ["door", 0.0038], ["shelf", 0.0036]], "bottom_classes": [["mug", 0.0], ["book", 0.0], ["box", 0.0]], "config_file": "outputs/20260925/deformable_detr_r50/202609251403/config.py", "run_dir": "outputs/20260925/deformable_detr_r50/202609251403", "evidence": ["outputs/20260925/deformable_detr_r50/202609251403/config.py", "outputs/20260925/deformable_detr_r50/202609251403/parameters.json", "outputs/20260925/deformable_detr_r50/202609251403/manifest.json", "outputs/20260925/deformable_detr_r50/202609251403/environment.txt", "outputs/20260925/deformable_detr_r50/202609251403/logs/train.log", "outputs/20260925/deformable_detr_r50/202609251403/logs/metrics.json", "outputs/20260925/deformable_detr_r50/202609251403/evaluation/val_metrics.txt"], "weights_ignored": true}, {"id": "202609251327", "date": "2026-09-25", "time": "13:27", "started_at": "2026-09-25T13:27:14+08:00", "status": "completed", "stage": "baseline", "family": "Faster R-CNN", "model": "Faster R-CNN · ResNet-50", "pipeline": "faster_rcnn_r50_fpn_giou_20e", "gpu_count": 1, "gpu": "NVIDIA GeForce RTX 3090", "visible_gpu_count": 8, "training_seconds": 18577.0, "duration": "5 小时 09 分", "duration_compact": "5.16 h", "training_hours": 5.160277777777778, "memory_gib": 6.3634482421875, "memory_min_gib": 6.2626953125, "memory_max_gib": 11.2958984375, "memory_samples": 1000, "memory_method": "Epoch(train) 日志 memory", "epochs": 20, "per_gpu_batch": 4, "global_batch": 4, "optimizer": "SGD", "lr": "0.02", "configured_lr": "0.02", "lr_note": "配置值（未自动缩放）", "optimizer_extra": "momentum=0.9；weight decay=0.0001", "precision": "FP32", "augmentation": "Resize + flip（详见解析后配置快照）", "preprocessing": "未记录离线图像预处理元数据", "scheduler": "Linear warmup 500 iter；MultiStep milestones=[16, 19], γ=0.1，end=20", "auto_scale": "关闭（base_batch_size=16, enable=False）", "auto_scale_enabled": false, "auto_scale_base": 16, "image_size": null, "map": 0.773, "ap50": 0.943, "ap75": 0.885, "ap_s": 0.628, "ap_m": 0.598, "ap_l": 0.796, "top_classes": [["mug", 0.8317], ["sofa", 0.8154], ["door", 0.7917]], "bottom_classes": [["chair", 0.7178], ["bottle", 0.7451], ["shelf", 0.749]], "config_file": "outputs/20260925/faster_rcnn_r50_fpn_giou_20e/202609251327/config.py", "run_dir": "outputs/20260925/faster_rcnn_r50_fpn_giou_20e/202609251327", "evidence": ["outputs/20260925/faster_rcnn_r50_fpn_giou_20e/202609251327/config.py", "outputs/20260925/faster_rcnn_r50_fpn_giou_20e/202609251327/parameters.json", "outputs/20260925/faster_rcnn_r50_fpn_giou_20e/202609251327/manifest.json", "outputs/20260925/faster_rcnn_r50_fpn_giou_20e/202609251327/environment.txt", "outputs/20260925/faster_rcnn_r50_fpn_giou_20e/202609251327/logs/train.log", "outputs/20260925/faster_rcnn_r50_fpn_giou_20e/202609251327/logs/metrics.json", "outputs/20260925/faster_rcnn_r50_fpn_giou_20e/202609251327/evaluation/val_metrics.txt"], "weights_ignored": true}, {"id": "202609271111", "date": "2026-09-27", "time": "11:11", "started_at": "2026-09-27T11:11:46+08:00", "status": "completed", "stage": "baseline", "family": "Deformable DETR", "model": "Deformable DETR · ResNet-50", "pipeline": "deformable_detr_r50_tune", "gpu_count": 1, "gpu": "NVIDIA GeForce RTX 3090", "visible_gpu_count": 1, "training_seconds": 97972.0, "duration": "27 小时 12 分", "duration_compact": "27.21 h", "training_hours": 27.214444444444446, "memory_gib": 7.9671947265625, "memory_min_gib": 7.22265625, "memory_max_gib": 11.4140625, "memory_samples": 5000, "memory_method": "Epoch(train) 日志 memory", "epochs": 50, "per_gpu_batch": 2, "global_batch": 2, "optimizer": "AdamW", "lr": "1.25e-05", "configured_lr": "0.0002", "lr_note": "由配置值 0.0002 按全局 batch 2/32 缩放", "optimizer_extra": "weight decay=0.0001", "precision": "FP32", "augmentation": "多尺度 RandomChoiceResize + RandomCrop + flip", "preprocessing": "未记录离线图像预处理元数据", "scheduler": "MultiStep milestones=[40], γ=0.1，end=50", "auto_scale": "开启，基准 batch=32", "auto_scale_enabled": true, "auto_scale_base": 32, "image_size": null, "map": 0.657, "ap50": 0.908, "ap75": 0.767, "ap_s": 0.256, "ap_m": 0.407, "ap_l": 0.699, "top_classes": [["sofa", 0.7142], ["pillow", 0.6883], ["door", 0.6848]], "bottom_classes": [["chair", 0.612], ["bottle", 0.6192], ["shelf", 0.6284]], "config_file": "outputs/20260927/deformable_detr_r50_tune/202609271111/config.py", "run_dir": "outputs/20260927/deformable_detr_r50_tune/202609271111", "evidence": ["outputs/20260927/deformable_detr_r50_tune/202609271111/config.py", "outputs/20260927/deformable_detr_r50_tune/202609271111/parameters.json", "outputs/20260927/deformable_detr_r50_tune/202609271111/manifest.json", "outputs/20260927/deformable_detr_r50_tune/202609271111/environment.txt", "outputs/20260927/deformable_detr_r50_tune/202609271111/logs/train.log", "outputs/20260927/deformable_detr_r50_tune/202609271111/logs/metrics.json", "outputs/20260927/deformable_detr_r50_tune/202609271111/evaluation/val_metrics.txt"], "weights_ignored": true}, {"id": "202609270808", "date": "2026-09-27", "time": "08:08", "started_at": "2026-09-27T08:08:29+08:00", "status": "completed", "stage": "baseline", "family": "Faster R-CNN", "model": "Faster R-CNN · ResNet-50", "pipeline": "faster_rcnn_r50_fpn_giou_20e", "gpu_count": 1, "gpu": "NVIDIA GeForce RTX 3090", "visible_gpu_count": 1, "training_seconds": 18495.0, "duration": "5 小时 08 分", "duration_compact": "5.14 h", "training_hours": 5.1375, "memory_gib": 6.3634423828125, "memory_min_gib": 6.2626953125, "memory_max_gib": 11.2958984375, "memory_samples": 1000, "memory_method": "Epoch(train) 日志 memory", "epochs": 20, "per_gpu_batch": 4, "global_batch": 4, "optimizer": "SGD", "lr": "0.02", "configured_lr": "0.02", "lr_note": "配置值（未自动缩放）", "optimizer_extra": "momentum=0.9；weight decay=0.0001", "precision": "FP32", "augmentation": "Resize + flip（详见解析后配置快照）", "preprocessing": "离线 lanczos 预处理；短边至少 800，最大放大 2.0×", "scheduler": "Linear warmup 500 iter；MultiStep milestones=[16, 19], γ=0.1，end=20", "auto_scale": "关闭（base_batch_size=16, enable=False）", "auto_scale_enabled": false, "auto_scale_base": 16, "image_size": null, "map": 0.774, "ap50": 0.943, "ap75": 0.889, "ap_s": 0.549, "ap_m": 0.582, "ap_l": 0.795, "top_classes": [["mug", 0.8186], ["sofa", 0.8095], ["door", 0.8036]], "bottom_classes": [["chair", 0.7146], ["bottle", 0.7522], ["box", 0.7554]], "config_file": "outputs/20260927/faster_rcnn_r50_fpn_giou_20e/202609270808/config.py", "run_dir": "outputs/20260927/faster_rcnn_r50_fpn_giou_20e/202609270808", "evidence": ["outputs/20260927/faster_rcnn_r50_fpn_giou_20e/202609270808/config.py", "outputs/20260927/faster_rcnn_r50_fpn_giou_20e/202609270808/parameters.json", "outputs/20260927/faster_rcnn_r50_fpn_giou_20e/202609270808/manifest.json", "outputs/20260927/faster_rcnn_r50_fpn_giou_20e/202609270808/environment.txt", "outputs/20260927/faster_rcnn_r50_fpn_giou_20e/202609270808/logs/train.log", "outputs/20260927/faster_rcnn_r50_fpn_giou_20e/202609270808/logs/metrics.json", "outputs/20260927/faster_rcnn_r50_fpn_giou_20e/202609270808/evaluation/val_metrics.txt"], "weights_ignored": true}, {"id": "202609281936", "date": "2026-09-28", "time": "19:36", "started_at": "2026-09-28T19:36:59+08:00", "status": "completed", "stage": "baseline", "family": "Deformable DETR", "model": "Deformable DETR · ResNet-50", "pipeline": "deformable_detr_r50_tune", "gpu_count": 8, "gpu": "8× NVIDIA A800-SXM4-80GB", "visible_gpu_count": 8, "training_seconds": 9610.0, "duration": "2 小时 40 分", "duration_compact": "2.67 h", "training_hours": 2.6694444444444443, "memory_gib": 17.442392578125, "memory_min_gib": 14.9208984375, "memory_max_gib": 22.15625, "memory_samples": 300, "memory_method": "Epoch(train) 日志 memory", "epochs": 50, "per_gpu_batch": 4, "global_batch": 32, "optimizer": "AdamW", "lr": "0.0002", "configured_lr": "0.0002", "lr_note": "由配置值 0.0002 按全局 batch 32/32 缩放", "optimizer_extra": "weight decay=0.0001", "precision": "FP32", "augmentation": "多尺度 RandomChoiceResize + RandomCrop + flip", "preprocessing": "未记录离线图像预处理元数据", "scheduler": "MultiStep milestones=[40], γ=0.1，end=50", "auto_scale": "开启，基准 batch=32", "auto_scale_enabled": true, "auto_scale_base": 32, "image_size": null, "map": 0.761, "ap50": 0.965, "ap75": 0.88, "ap_s": 0.492, "ap_m": 0.549, "ap_l": 0.791, "top_classes": [["sofa", 0.8382], ["door", 0.8043], ["mug", 0.7886]], "bottom_classes": [["bottle", 0.7096], ["chair", 0.7161], ["plate", 0.7353]], "config_file": "outputs/20260928/deformable_detr_r50_tune/202609281936/config.py", "run_dir": "outputs/20260928/deformable_detr_r50_tune/202609281936", "evidence": ["outputs/20260928/deformable_detr_r50_tune/202609281936/config.py", "outputs/20260928/deformable_detr_r50_tune/202609281936/parameters.json", "outputs/20260928/deformable_detr_r50_tune/202609281936/manifest.json", "outputs/20260928/deformable_detr_r50_tune/202609281936/environment.txt", "outputs/20260928/deformable_detr_r50_tune/202609281936/logs/train.log", "outputs/20260928/deformable_detr_r50_tune/202609281936/logs/metrics.json", "outputs/20260928/deformable_detr_r50_tune/202609281936/evaluation/val_metrics.txt"], "weights_ignored": true}, {"id": "202609280915", "date": "2026-09-28", "time": "09:15", "started_at": "2026-09-28T09:15:43+08:00", "status": "completed", "stage": "baseline", "family": "Faster R-CNN", "model": "Faster R-CNN · ResNet-101", "pipeline": "faster_rcnn_r101_fpn_giou_20e", "gpu_count": 1, "gpu": "NVIDIA GeForce RTX 3090", "visible_gpu_count": 1, "training_seconds": 23904.0, "duration": "6 小时 38 分", "duration_compact": "6.64 h", "training_hours": 6.64, "memory_gib": 9.820791015625, "memory_min_gib": 9.67578125, "memory_max_gib": 16.9267578125, "memory_samples": 1000, "memory_method": "Epoch(train) 日志 memory", "epochs": 20, "per_gpu_batch": 4, "global_batch": 4, "optimizer": "SGD", "lr": "0.0025", "configured_lr": "0.02", "lr_note": "由配置值 0.02 按全局 batch 4/32 缩放", "optimizer_extra": "momentum=0.9；weight decay=0.0001", "precision": "FP32", "augmentation": "Resize + flip（详见解析后配置快照）", "preprocessing": "未记录离线图像预处理元数据", "scheduler": "Linear warmup 500 iter；MultiStep milestones=[16, 19], γ=0.1，end=20", "auto_scale": "开启，基准 batch=32", "auto_scale_enabled": true, "auto_scale_base": 32, "image_size": null, "map": 0.763, "ap50": 0.944, "ap75": 0.879, "ap_s": 0.568, "ap_m": 0.587, "ap_l": 0.791, "top_classes": [["mug", 0.8155], ["sofa", 0.7911], ["door", 0.7888]], "bottom_classes": [["chair", 0.7094], ["shelf", 0.7309], ["bottle", 0.7328]], "config_file": "outputs/20260928/faster_rcnn_r101_fpn_giou_20e/202609280915/config.py", "run_dir": "outputs/20260928/faster_rcnn_r101_fpn_giou_20e/202609280915", "evidence": ["outputs/20260928/faster_rcnn_r101_fpn_giou_20e/202609280915/config.py", "outputs/20260928/faster_rcnn_r101_fpn_giou_20e/202609280915/parameters.json", "outputs/20260928/faster_rcnn_r101_fpn_giou_20e/202609280915/manifest.json", "outputs/20260928/faster_rcnn_r101_fpn_giou_20e/202609280915/environment.txt", "outputs/20260928/faster_rcnn_r101_fpn_giou_20e/202609280915/logs/train.log", "outputs/20260928/faster_rcnn_r101_fpn_giou_20e/202609280915/logs/metrics.json", "outputs/20260928/faster_rcnn_r101_fpn_giou_20e/202609280915/evaluation/val_metrics.txt"], "weights_ignored": true}, {"id": "202609282002", "date": "2026-09-28", "time": "20:02", "started_at": "2026-09-28T20:02:29+08:00", "status": "completed", "stage": "baseline", "family": "Faster R-CNN", "model": "Faster R-CNN · ResNet-101", "pipeline": "faster_rcnn_r101_fpn_giou_20e", "gpu_count": 8, "gpu": "8× NVIDIA A800-SXM4-80GB", "visible_gpu_count": 8, "training_seconds": 1761.0, "duration": "29 分 21 秒", "duration_compact": "29.4 min", "training_hours": 0.4891666666666667, "memory_gib": 9.953157552083333, "memory_min_gib": 9.953125, "memory_max_gib": 9.9541015625, "memory_samples": 120, "memory_method": "Epoch(train) 日志 memory", "epochs": 20, "per_gpu_batch": 4, "global_batch": 32, "optimizer": "SGD", "lr": "0.02", "configured_lr": "0.02", "lr_note": "由配置值 0.02 按全局 batch 32/32 缩放", "optimizer_extra": "momentum=0.9；weight decay=0.0001", "precision": "FP32", "augmentation": "Resize + flip（详见解析后配置快照）", "preprocessing": "未记录离线图像预处理元数据", "scheduler": "Linear warmup 500 iter；MultiStep milestones=[16, 19], γ=0.1，end=20", "auto_scale": "开启，基准 batch=32", "auto_scale_enabled": true, "auto_scale_base": 32, "image_size": null, "map": 0.765, "ap50": 0.945, "ap75": 0.88, "ap_s": 0.48, "ap_m": 0.613, "ap_l": 0.791, "top_classes": [["mug", 0.8093], ["sofa", 0.8055], ["door", 0.7892]], "bottom_classes": [["chair", 0.7071], ["bottle", 0.7372], ["shelf", 0.7443]], "config_file": "outputs/20260928/faster_rcnn_r101_fpn_giou_20e/202609282002/config.py", "run_dir": "outputs/20260928/faster_rcnn_r101_fpn_giou_20e/202609282002", "evidence": ["outputs/20260928/faster_rcnn_r101_fpn_giou_20e/202609282002/config.py", "outputs/20260928/faster_rcnn_r101_fpn_giou_20e/202609282002/parameters.json", "outputs/20260928/faster_rcnn_r101_fpn_giou_20e/202609282002/manifest.json", "outputs/20260928/faster_rcnn_r101_fpn_giou_20e/202609282002/environment.txt", "outputs/20260928/faster_rcnn_r101_fpn_giou_20e/202609282002/logs/train.log", "outputs/20260928/faster_rcnn_r101_fpn_giou_20e/202609282002/logs/metrics.json", "outputs/20260928/faster_rcnn_r101_fpn_giou_20e/202609282002/evaluation/val_metrics.txt"], "weights_ignored": true}, {"id": "202609282108", "date": "2026-09-28", "time": "21:08", "started_at": "2026-09-28T21:08:47+08:00", "status": "completed", "stage": "baseline", "family": "Faster R-CNN", "model": "Faster R-CNN · ResNet-101", "pipeline": "faster_rcnn_r101_fpn_giou_20e_a800_80g", "gpu_count": 2, "gpu": "2× NVIDIA A800-SXM4-80GB", "visible_gpu_count": 2, "training_seconds": 4675.0, "duration": "1 小时 17 分", "duration_compact": "1.30 h", "training_hours": 1.2986111111111112, "memory_gib": 10.07955322265625, "memory_min_gib": 10.0791015625, "memory_max_gib": 10.080078125, "memory_samples": 240, "memory_method": "Epoch(train) 日志 memory", "epochs": 20, "per_gpu_batch": 8, "global_batch": 16, "optimizer": "SGD", "lr": "0.01", "configured_lr": "0.01", "lr_note": "配置值（未自动缩放）", "optimizer_extra": "momentum=0.9；weight decay=0.0001", "precision": "AMP", "augmentation": "Resize + flip（详见解析后配置快照）", "preprocessing": "未记录离线图像预处理元数据", "scheduler": "Linear warmup 500 iter；MultiStep milestones=[16, 19], γ=0.1，end=20", "auto_scale": "关闭（base_batch_size=16, enable=False）", "auto_scale_enabled": false, "auto_scale_base": 16, "image_size": null, "map": 0.756, "ap50": 0.943, "ap75": 0.879, "ap_s": 0.487, "ap_m": 0.611, "ap_l": 0.784, "top_classes": [["sofa", 0.8084], ["mug", 0.8007], ["door", 0.7954]], "bottom_classes": [["chair", 0.7048], ["shelf", 0.7145], ["bottle", 0.7284]], "config_file": "outputs/20260928/faster_rcnn_r101_fpn_giou_20e_a800_80g/202609282108/config.py", "run_dir": "outputs/20260928/faster_rcnn_r101_fpn_giou_20e_a800_80g/202609282108", "evidence": ["outputs/20260928/faster_rcnn_r101_fpn_giou_20e_a800_80g/202609282108/config.py", "outputs/20260928/faster_rcnn_r101_fpn_giou_20e_a800_80g/202609282108/parameters.json", "outputs/20260928/faster_rcnn_r101_fpn_giou_20e_a800_80g/202609282108/manifest.json", "outputs/20260928/faster_rcnn_r101_fpn_giou_20e_a800_80g/202609282108/environment.txt", "outputs/20260928/faster_rcnn_r101_fpn_giou_20e_a800_80g/202609282108/logs/train.log", "outputs/20260928/faster_rcnn_r101_fpn_giou_20e_a800_80g/202609282108/logs/metrics.json", "outputs/20260928/faster_rcnn_r101_fpn_giou_20e_a800_80g/202609282108/evaluation/val_metrics.txt"], "weights_ignored": true}, {"id": "202609282110", "date": "2026-09-28", "time": "21:10", "started_at": "2026-09-28T21:10:07+08:00", "status": "completed", "stage": "baseline", "family": "Faster R-CNN", "model": "Faster R-CNN · ResNet-101", "pipeline": "faster_rcnn_r101_fpn_giou_20e_adamw_a800_80g", "gpu_count": 2, "gpu": "2× NVIDIA A800-SXM4-80GB", "visible_gpu_count": 2, "training_seconds": 4411.0, "duration": "1 小时 13 分", "duration_compact": "1.23 h", "training_hours": 1.2252777777777777, "memory_gib": 19.459611002604166, "memory_min_gib": 19.458984375, "memory_max_gib": 19.4609375, "memory_samples": 120, "memory_method": "Epoch(train) 日志 memory", "epochs": 20, "per_gpu_batch": 16, "global_batch": 32, "optimizer": "AdamW", "lr": "0.0001", "configured_lr": "0.0001", "lr_note": "配置值（未自动缩放）", "optimizer_extra": "betas=[0.9, 0.999]；weight decay=0.01", "precision": "AMP", "augmentation": "Resize + flip（详见解析后配置快照）", "preprocessing": "未记录离线图像预处理元数据", "scheduler": "Linear warmup 500 iter；MultiStep milestones=[16, 19], γ=0.1，end=20", "auto_scale": "关闭（base_batch_size=16, enable=False）", "auto_scale_enabled": false, "auto_scale_base": 16, "image_size": null, "map": 0.783, "ap50": 0.944, "ap75": 0.887, "ap_s": 0.531, "ap_m": 0.646, "ap_l": 0.808, "top_classes": [["door", 0.833], ["mug", 0.8313], ["sofa", 0.8302]], "bottom_classes": [["chair", 0.7169], ["shelf", 0.7457], ["bottle", 0.7515]], "config_file": "outputs/20260928/faster_rcnn_r101_fpn_giou_20e_adamw_a800_80g/202609282110/config.py", "run_dir": "outputs/20260928/faster_rcnn_r101_fpn_giou_20e_adamw_a800_80g/202609282110", "evidence": ["outputs/20260928/faster_rcnn_r101_fpn_giou_20e_adamw_a800_80g/202609282110/config.py", "outputs/20260928/faster_rcnn_r101_fpn_giou_20e_adamw_a800_80g/202609282110/parameters.json", "outputs/20260928/faster_rcnn_r101_fpn_giou_20e_adamw_a800_80g/202609282110/manifest.json", "outputs/20260928/faster_rcnn_r101_fpn_giou_20e_adamw_a800_80g/202609282110/environment.txt", "outputs/20260928/faster_rcnn_r101_fpn_giou_20e_adamw_a800_80g/202609282110/logs/train.log", "outputs/20260928/faster_rcnn_r101_fpn_giou_20e_adamw_a800_80g/202609282110/logs/metrics.json", "outputs/20260928/faster_rcnn_r101_fpn_giou_20e_adamw_a800_80g/202609282110/evaluation/val_metrics.txt"], "weights_ignored": true}, {"id": "202609290743", "date": "2026-09-29", "time": "07:43", "started_at": "2026-09-29T07:43:09+08:00", "status": "completed", "stage": "baseline", "family": "Deformable DETR", "model": "Deformable DETR · ResNet-50", "pipeline": "deformable_detr_r50_tune_adamw_4x8", "gpu_count": 8, "gpu": "8× NVIDIA A800-SXM4-80GB", "visible_gpu_count": 8, "training_seconds": 9697.0, "duration": "2 小时 41 分", "duration_compact": "2.69 h", "training_hours": 2.693611111111111, "memory_gib": 17.442392578125, "memory_min_gib": 14.9208984375, "memory_max_gib": 22.15625, "memory_samples": 300, "memory_method": "Epoch(train) 日志 memory", "epochs": 50, "per_gpu_batch": 4, "global_batch": 32, "optimizer": "AdamW", "lr": "0.0002", "configured_lr": "0.0002", "lr_note": "由配置值 0.0002 按全局 batch 32/32 缩放", "optimizer_extra": "betas=[0.9, 0.999]；weight decay=0.0001", "precision": "FP32", "augmentation": "多尺度 RandomChoiceResize + RandomCrop + flip", "preprocessing": "未记录离线图像预处理元数据", "scheduler": "MultiStep milestones=[40], γ=0.1，end=50", "auto_scale": "开启，基准 batch=32", "auto_scale_enabled": true, "auto_scale_base": 32, "image_size": null, "map": 0.768, "ap50": 0.963, "ap75": 0.885, "ap_s": 0.527, "ap_m": 0.588, "ap_l": 0.798, "top_classes": [["sofa", 0.835], ["door", 0.816], ["mug", 0.7913]], "bottom_classes": [["bottle", 0.7198], ["chair", 0.737], ["box", 0.7416]], "config_file": "outputs/20260929/deformable_detr_r50_tune_adamw_4x8/202609290743/config.py", "run_dir": "outputs/20260929/deformable_detr_r50_tune_adamw_4x8/202609290743", "evidence": ["outputs/20260929/deformable_detr_r50_tune_adamw_4x8/202609290743/config.py", "outputs/20260929/deformable_detr_r50_tune_adamw_4x8/202609290743/parameters.json", "outputs/20260929/deformable_detr_r50_tune_adamw_4x8/202609290743/manifest.json", "outputs/20260929/deformable_detr_r50_tune_adamw_4x8/202609290743/environment.txt", "outputs/20260929/deformable_detr_r50_tune_adamw_4x8/202609290743/logs/train.log", "outputs/20260929/deformable_detr_r50_tune_adamw_4x8/202609290743/logs/metrics.json", "outputs/20260929/deformable_detr_r50_tune_adamw_4x8/202609290743/evaluation/val_metrics.txt"], "weights_ignored": true}, {"id": "202609291554", "date": "2026-09-29", "time": "15:54", "started_at": "2026-09-29T15:54:34+08:00", "status": "completed", "stage": "baseline", "family": "Deformable DETR", "model": "Deformable DETR · ResNet-50", "pipeline": "deformable_detr_r50_tune_adamw_4x8", "gpu_count": 2, "gpu": "2× NVIDIA GeForce RTX 3090", "visible_gpu_count": 2, "training_seconds": 21692.0, "duration": "6 小时 01 分", "duration_compact": "6.03 h", "training_hours": 6.025555555555556, "memory_gib": 17.578125, "memory_min_gib": 17.578125, "memory_max_gib": 17.578125, "memory_samples": 400, "memory_method": "Epoch(train) 日志 memory", "epochs": 50, "per_gpu_batch": 12, "global_batch": 24, "optimizer": "AdamW", "lr": "0.00015", "configured_lr": "0.0002", "lr_note": "由配置值 0.0002 按全局 batch 24/32 缩放", "optimizer_extra": "betas=[0.9, 0.999]；weight decay=0.0001", "precision": "FP32", "augmentation": "CachedMosaic + affine/HSV/flip；模型输入约 640×640", "preprocessing": "未记录离线图像预处理元数据", "scheduler": "MultiStep milestones=[40], γ=0.1，end=50", "auto_scale": "开启，基准 batch=32", "auto_scale_enabled": true, "auto_scale_base": 32, "image_size": null, "map": 0.032, "ap50": 0.161, "ap75": 0.003, "ap_s": 0.003, "ap_m": 0.022, "ap_l": 0.034, "top_classes": [["sofa", 0.0884], ["door", 0.0718], ["shelf", 0.0526]], "bottom_classes": [["bottle", 0.0063], ["mug", 0.0073], ["box", 0.008]], "config_file": "outputs/20260929/deformable_detr_r50_tune_adamw_4x8/202609291554/config.py", "run_dir": "outputs/20260929/deformable_detr_r50_tune_adamw_4x8/202609291554", "evidence": ["outputs/20260929/deformable_detr_r50_tune_adamw_4x8/202609291554/config.py", "outputs/20260929/deformable_detr_r50_tune_adamw_4x8/202609291554/parameters.json", "outputs/20260929/deformable_detr_r50_tune_adamw_4x8/202609291554/manifest.json", "outputs/20260929/deformable_detr_r50_tune_adamw_4x8/202609291554/environment.txt", "outputs/20260929/deformable_detr_r50_tune_adamw_4x8/202609291554/logs/train.log", "outputs/20260929/deformable_detr_r50_tune_adamw_4x8/202609291554/logs/metrics.json", "outputs/20260929/deformable_detr_r50_tune_adamw_4x8/202609291554/evaluation/val_metrics.txt"], "weights_ignored": true}, {"id": "202609290729", "date": "2026-09-29", "time": "07:29", "started_at": "2026-09-29T07:29:58+08:00", "status": "completed", "stage": "baseline", "family": "Faster R-CNN", "model": "Faster R-CNN · ResNet-101", "pipeline": "faster_rcnn_r101_fpn_giou_50e_adamw_a800_80g", "gpu_count": 1, "gpu": "NVIDIA A800-SXM4-80GB", "visible_gpu_count": 1, "training_seconds": 23431.0, "duration": "6 小时 30 分", "duration_compact": "6.51 h", "training_hours": 6.508611111111111, "memory_gib": 37.49906901041667, "memory_min_gib": 37.4990234375, "memory_max_gib": 37.5, "memory_samples": 300, "memory_method": "Epoch(train) 日志 memory", "epochs": 50, "per_gpu_batch": 32, "global_batch": 32, "optimizer": "AdamW", "lr": "0.0001", "configured_lr": "0.0001", "lr_note": "配置值（未自动缩放）", "optimizer_extra": "betas=[0.9, 0.999]；weight decay=0.01", "precision": "AMP", "augmentation": "Resize + flip（详见解析后配置快照）", "preprocessing": "未记录离线图像预处理元数据", "scheduler": "Linear warmup 500 iter；MultiStep milestones=[16, 19], γ=0.1，end=20", "auto_scale": "关闭（base_batch_size=16, enable=False）", "auto_scale_enabled": false, "auto_scale_base": 16, "image_size": null, "map": 0.783, "ap50": 0.942, "ap75": 0.882, "ap_s": 0.575, "ap_m": 0.615, "ap_l": 0.808, "top_classes": [["mug", 0.8333], ["sofa", 0.8315], ["door", 0.8257]], "bottom_classes": [["chair", 0.7324], ["shelf", 0.7495], ["bottle", 0.7523]], "config_file": "outputs/20260929/faster_rcnn_r101_fpn_giou_50e_adamw_a800_80g/202609290729/config.py", "run_dir": "outputs/20260929/faster_rcnn_r101_fpn_giou_50e_adamw_a800_80g/202609290729", "evidence": ["outputs/20260929/faster_rcnn_r101_fpn_giou_50e_adamw_a800_80g/202609290729/config.py", "outputs/20260929/faster_rcnn_r101_fpn_giou_50e_adamw_a800_80g/202609290729/parameters.json", "outputs/20260929/faster_rcnn_r101_fpn_giou_50e_adamw_a800_80g/202609290729/manifest.json", "outputs/20260929/faster_rcnn_r101_fpn_giou_50e_adamw_a800_80g/202609290729/environment.txt", "outputs/20260929/faster_rcnn_r101_fpn_giou_50e_adamw_a800_80g/202609290729/logs/train.log", "outputs/20260929/faster_rcnn_r101_fpn_giou_50e_adamw_a800_80g/202609290729/logs/metrics.json", "outputs/20260929/faster_rcnn_r101_fpn_giou_50e_adamw_a800_80g/202609290729/evaluation/val_metrics.txt"], "weights_ignored": true}, {"id": "202609290946-02", "date": "2026-09-29", "time": "09:46", "started_at": "2026-09-29T09:46:38+08:00", "status": "completed", "stage": "yolo26", "family": "YOLO26", "model": "YOLO26S", "pipeline": "yolo26s_20e", "gpu_count": 2, "gpu": "2× NVIDIA GeForce RTX 3090", "visible_gpu_count": 2, "training_seconds": 551.0, "duration": "9 分 11 秒", "duration_compact": "9.2 min", "training_hours": 0.15305555555555556, "memory_gib": 18.0, "memory_min_gib": 17.9, "memory_max_gib": 18.1, "memory_samples": 20, "memory_method": "每 epoch 末 GPU_mem", "epochs": 20, "per_gpu_batch": 64, "global_batch": 128, "optimizer": "AdamW", "lr": "0.000714", "configured_lr": "0.000714", "lr_note": "训练时解析值", "optimizer_extra": "parameter-group weight decay=0/0.001", "precision": "AMP", "augmentation": "640×640；Ultralytics 增强；最后 5 epochs 关闭 Mosaic", "preprocessing": "未记录离线图像预处理元数据", "scheduler": "Ultralytics 默认调度；warmup 3 epochs", "auto_scale": "不适用（Ultralytics optimizer=auto）", "auto_scale_enabled": false, "auto_scale_base": null, "image_size": 640, "map": 0.847, "ap50": 0.973, "ap75": 0.924, "ap_s": 0.647, "ap_m": 0.683, "ap_l": 0.871, "top_classes": [["sofa", 0.8853], ["door", 0.8813], ["shelf", 0.8707]], "bottom_classes": [["bottle", 0.8046], ["chair", 0.8197], ["box", 0.8198]], "config_file": "outputs/20260929/yolo26s_20e/202609290946/config.yaml", "run_dir": "outputs/20260929/yolo26s_20e/202609290946", "evidence": ["outputs/20260929/yolo26s_20e/202609290946/config.yaml", "outputs/20260929/yolo26s_20e/202609290946/parameters.json", "outputs/20260929/yolo26s_20e/202609290946/manifest.json", "outputs/20260929/yolo26s_20e/202609290946/environment.txt", "outputs/20260929/yolo26s_20e/202609290946/logs/train.log", "outputs/20260929/yolo26s_20e/202609290946/logs/metrics.json", "outputs/20260929/yolo26s_20e/202609290946/evaluation/val_metrics.txt"], "weights_ignored": true}, {"id": "202609291009", "date": "2026-09-29", "time": "10:09", "started_at": "2026-09-29T10:09:38+08:00", "status": "completed", "stage": "yolo26", "family": "YOLO26", "model": "YOLO26X", "pipeline": "yolo26x_20e", "gpu_count": 2, "gpu": "2× NVIDIA GeForce RTX 3090", "visible_gpu_count": 2, "training_seconds": 2399.0, "duration": "39 分 59 秒", "duration_compact": "40.0 min", "training_hours": 0.6663888888888889, "memory_gib": 17.285, "memory_min_gib": 16.3, "memory_max_gib": 17.5, "memory_samples": 20, "memory_method": "每 epoch 末 GPU_mem", "epochs": 20, "per_gpu_batch": 16, "global_batch": 32, "optimizer": "AdamW", "lr": "0.000714", "configured_lr": "0.000714", "lr_note": "训练时解析值", "optimizer_extra": "parameter-group weight decay=0/0.0005", "precision": "AMP", "augmentation": "640×640；Ultralytics 增强；最后 5 epochs 关闭 Mosaic", "preprocessing": "未记录离线图像预处理元数据", "scheduler": "Ultralytics 默认调度；warmup 3 epochs", "auto_scale": "不适用（Ultralytics optimizer=auto）", "auto_scale_enabled": false, "auto_scale_base": null, "image_size": 640, "map": 0.865, "ap50": 0.978, "ap75": 0.931, "ap_s": 0.683, "ap_m": 0.727, "ap_l": 0.884, "top_classes": [["sofa", 0.8912], ["mug", 0.8872], ["door", 0.8866]], "bottom_classes": [["bottle", 0.8237], ["chair", 0.8327], ["box", 0.8478]], "config_file": "outputs/20260929/yolo26x_20e/202609291009/config.yaml", "run_dir": "outputs/20260929/yolo26x_20e/202609291009", "evidence": ["outputs/20260929/yolo26x_20e/202609291009/config.yaml", "outputs/20260929/yolo26x_20e/202609291009/parameters.json", "outputs/20260929/yolo26x_20e/202609291009/manifest.json", "outputs/20260929/yolo26x_20e/202609291009/environment.txt", "outputs/20260929/yolo26x_20e/202609291009/logs/train.log", "outputs/20260929/yolo26x_20e/202609291009/logs/metrics.json", "outputs/20260929/yolo26x_20e/202609291009/evaluation/val_metrics.txt"], "weights_ignored": true}, {"id": "202609291156", "date": "2026-09-29", "time": "11:56", "started_at": "2026-09-29T11:56:26+08:00", "status": "completed", "stage": "yolo26", "family": "YOLO26", "model": "YOLO26X", "pipeline": "yolo26x_20e", "gpu_count": 2, "gpu": "2× NVIDIA GeForce RTX 3090", "visible_gpu_count": 2, "training_seconds": 2412.0, "duration": "40 分 12 秒", "duration_compact": "40.2 min", "training_hours": 0.67, "memory_gib": 17.279999999999998, "memory_min_gib": 16.3, "memory_max_gib": 17.5, "memory_samples": 20, "memory_method": "每 epoch 末 GPU_mem", "epochs": 20, "per_gpu_batch": 16, "global_batch": 32, "optimizer": "AdamW", "lr": "0.000714", "configured_lr": "0.000714", "lr_note": "训练时解析值", "optimizer_extra": "parameter-group weight decay=0/0.0005", "precision": "AMP", "augmentation": "640×640；Ultralytics 增强；最后 5 epochs 关闭 Mosaic", "preprocessing": "离线 lanczos 预处理；短边至少 800，最大放大 2.0×", "scheduler": "Ultralytics 默认调度；warmup 3 epochs", "auto_scale": "不适用（Ultralytics optimizer=auto）", "auto_scale_enabled": false, "auto_scale_base": null, "image_size": 640, "map": 0.867, "ap50": 0.978, "ap75": 0.939, "ap_s": 0.597, "ap_m": 0.68, "ap_l": 0.885, "top_classes": [["door", 0.8971], ["sofa", 0.8947], ["mug", 0.8919]], "bottom_classes": [["bottle", 0.8257], ["chair", 0.8375], ["box", 0.8472]], "config_file": "outputs/20260929/yolo26x_20e/202609291156/config.yaml", "run_dir": "outputs/20260929/yolo26x_20e/202609291156", "evidence": ["outputs/20260929/yolo26x_20e/202609291156/config.yaml", "outputs/20260929/yolo26x_20e/202609291156/parameters.json", "outputs/20260929/yolo26x_20e/202609291156/manifest.json", "outputs/20260929/yolo26x_20e/202609291156/environment.txt", "outputs/20260929/yolo26x_20e/202609291156/logs/train.log", "outputs/20260929/yolo26x_20e/202609291156/logs/metrics.json", "outputs/20260929/yolo26x_20e/202609291156/evaluation/val_metrics.txt"], "weights_ignored": true}, {"id": "202609291228", "date": "2026-09-29", "time": "12:28", "started_at": "2026-09-29T12:28:08+08:00", "status": "completed", "stage": "yolo26", "family": "YOLO26", "model": "YOLO26X", "pipeline": "yolo26x_20e", "gpu_count": 2, "gpu": "2× NVIDIA A800-SXM4-80GB", "visible_gpu_count": 2, "training_seconds": 966.0, "duration": "16 分 06 秒", "duration_compact": "16.1 min", "training_hours": 0.2683333333333333, "memory_gib": 62.735, "memory_min_gib": 61.8, "memory_max_gib": 62.9, "memory_samples": 20, "memory_method": "每 epoch 末 GPU_mem", "epochs": 20, "per_gpu_batch": 64, "global_batch": 128, "optimizer": "AdamW", "lr": "0.000714", "configured_lr": "0.000714", "lr_note": "训练时解析值", "optimizer_extra": "parameter-group weight decay=0/0.001", "precision": "AMP", "augmentation": "640×640；Ultralytics 增强；最后 5 epochs 关闭 Mosaic", "preprocessing": "未记录离线图像预处理元数据", "scheduler": "Ultralytics 默认调度；warmup 3 epochs", "auto_scale": "不适用（Ultralytics optimizer=auto）", "auto_scale_enabled": false, "auto_scale_base": null, "image_size": 640, "map": 0.869, "ap50": 0.978, "ap75": 0.938, "ap_s": 0.715, "ap_m": 0.738, "ap_l": 0.889, "top_classes": [["sofa", 0.9042], ["mug", 0.8917], ["door", 0.8896]], "bottom_classes": [["bottle", 0.8284], ["chair", 0.8361], ["box", 0.8519]], "config_file": "outputs/20260929/yolo26x_20e/202609291228/config.yaml", "run_dir": "outputs/20260929/yolo26x_20e/202609291228", "evidence": ["outputs/20260929/yolo26x_20e/202609291228/config.yaml", "outputs/20260929/yolo26x_20e/202609291228/parameters.json", "outputs/20260929/yolo26x_20e/202609291228/manifest.json", "outputs/20260929/yolo26x_20e/202609291228/environment.txt", "outputs/20260929/yolo26x_20e/202609291228/logs/train.log", "outputs/20260929/yolo26x_20e/202609291228/logs/metrics.json", "outputs/20260929/yolo26x_20e/202609291228/evaluation/val_metrics.txt"], "weights_ignored": true}, {"id": "202609291346", "date": "2026-09-29", "time": "13:46", "started_at": "2026-09-29T13:46:13+08:00", "status": "completed", "stage": "yolo26", "family": "YOLO26", "model": "YOLO26X", "pipeline": "yolo26x_50e", "gpu_count": 2, "gpu": "2× NVIDIA GeForce RTX 3090", "visible_gpu_count": 2, "training_seconds": 5792.0, "duration": "1 小时 36 分", "duration_compact": "1.61 h", "training_hours": 1.6088888888888888, "memory_gib": 17.34, "memory_min_gib": 16.3, "memory_max_gib": 17.5, "memory_samples": 50, "memory_method": "每 epoch 末 GPU_mem", "epochs": 50, "per_gpu_batch": 16, "global_batch": 32, "optimizer": "AdamW", "lr": "0.000714", "configured_lr": "0.000714", "lr_note": "训练时解析值", "optimizer_extra": "parameter-group weight decay=0/0.0005", "precision": "AMP", "augmentation": "640×640；Ultralytics 增强；最后 5 epochs 关闭 Mosaic", "preprocessing": "未记录离线图像预处理元数据", "scheduler": "Ultralytics 默认调度；warmup 3 epochs", "auto_scale": "不适用（Ultralytics optimizer=auto）", "auto_scale_enabled": false, "auto_scale_base": null, "image_size": 640, "map": 0.872, "ap50": 0.979, "ap75": 0.937, "ap_s": 0.719, "ap_m": 0.719, "ap_l": 0.891, "top_classes": [["mug", 0.8965], ["door", 0.8925], ["pillow", 0.8908]], "bottom_classes": [["chair", 0.8373], ["bottle", 0.8375], ["box", 0.8594]], "config_file": "outputs/20260929/yolo26x_50e/202609291346/config.yaml", "run_dir": "outputs/20260929/yolo26x_50e/202609291346", "evidence": ["outputs/20260929/yolo26x_50e/202609291346/config.yaml", "outputs/20260929/yolo26x_50e/202609291346/parameters.json", "outputs/20260929/yolo26x_50e/202609291346/manifest.json", "outputs/20260929/yolo26x_50e/202609291346/environment.txt", "outputs/20260929/yolo26x_50e/202609291346/logs/train.log", "outputs/20260929/yolo26x_50e/202609291346/logs/metrics.json", "outputs/20260929/yolo26x_50e/202609291346/evaluation/val_metrics.txt"], "weights_ignored": true}, {"id": "202609291350", "date": "2026-09-29", "time": "13:50", "started_at": "2026-09-29T13:50:33+08:00", "status": "completed", "stage": "yolo26", "family": "YOLO26", "model": "YOLO26X", "pipeline": "yolo26x_50e", "gpu_count": 2, "gpu": "2× NVIDIA A800-SXM4-80GB", "visible_gpu_count": 2, "training_seconds": 2245.0, "duration": "37 分 25 秒", "duration_compact": "37.4 min", "training_hours": 0.6236111111111111, "memory_gib": 62.785999999999994, "memory_min_gib": 61.8, "memory_max_gib": 62.9, "memory_samples": 50, "memory_method": "每 epoch 末 GPU_mem", "epochs": 50, "per_gpu_batch": 64, "global_batch": 128, "optimizer": "AdamW", "lr": "0.000714", "configured_lr": "0.000714", "lr_note": "训练时解析值", "optimizer_extra": "parameter-group weight decay=0/0.001", "precision": "AMP", "augmentation": "640×640；Ultralytics 增强；最后 5 epochs 关闭 Mosaic", "preprocessing": "未记录离线图像预处理元数据", "scheduler": "Ultralytics 默认调度；warmup 3 epochs", "auto_scale": "不适用（Ultralytics optimizer=auto）", "auto_scale_enabled": false, "auto_scale_base": null, "image_size": 640, "map": 0.877, "ap50": 0.98, "ap75": 0.939, "ap_s": 0.723, "ap_m": 0.743, "ap_l": 0.895, "top_classes": [["door", 0.9103], ["mug", 0.9011], ["sofa", 0.8961]], "bottom_classes": [["bottle", 0.8374], ["chair", 0.8521], ["box", 0.8578]], "config_file": "outputs/20260929/yolo26x_50e/202609291350/config.yaml", "run_dir": "outputs/20260929/yolo26x_50e/202609291350", "evidence": ["outputs/20260929/yolo26x_50e/202609291350/config.yaml", "outputs/20260929/yolo26x_50e/202609291350/parameters.json", "outputs/20260929/yolo26x_50e/202609291350/manifest.json", "outputs/20260929/yolo26x_50e/202609291350/environment.txt", "outputs/20260929/yolo26x_50e/202609291350/logs/train.log", "outputs/20260929/yolo26x_50e/202609291350/logs/metrics.json", "outputs/20260929/yolo26x_50e/202609291350/evaluation/val_metrics.txt"], "weights_ignored": true}]</script>
+  <script>
+    (() => {
+      const runs = JSON.parse(document.getElementById('report-data').textContent);
+      const colors = {'YOLO26':'#00a7a5','Faster R-CNN':'#376bd6','Deformable DETR':'#db5b4b'};
+      const svg = document.getElementById('scatter');
+      const NS = 'http://www.w3.org/2000/svg';
+      const W = 940, H = 470, pad = {l:72,r:28,t:25,b:62};
+      const hours = runs.map(r => r.training_hours).filter(v => v > 0);
+      const minX = Math.log10(Math.min(...hours) * .85), maxX = Math.log10(Math.max(...hours) * 1.15);
+      const yMax = 0.92;
+      const x = v => pad.l + (Math.log10(v)-minX)/(maxX-minX)*(W-pad.l-pad.r);
+      const y = v => H-pad.b-v/yMax*(H-pad.t-pad.b);
+      const el = (name, attrs={}, text='') => { const n=document.createElementNS(NS,name); for(const [k,v] of Object.entries(attrs)) n.setAttribute(k,v); if(text)n.textContent=text; return n; };
+      [0,.2,.4,.6,.8].forEach(t => {
+        svg.append(el('line',{x1:pad.l,y1:y(t),x2:W-pad.r,y2:y(t),stroke:'#d7e1e3','stroke-width':1}));
+        svg.append(el('text',{x:pad.l-12,y:y(t)+4,'text-anchor':'end',fill:'#60737a','font-size':12,'font-family':'ui-monospace'},t.toFixed(1)));
+      });
+      [.15,.3,.5,1,2,5,10,30].filter(t=>Math.log10(t)>=minX&&Math.log10(t)<=maxX).forEach(t => {
+        svg.append(el('line',{x1:x(t),y1:pad.t,x2:x(t),y2:H-pad.b,stroke:'#e2e9eb','stroke-width':1}));
+        svg.append(el('text',{x:x(t),y:H-pad.b+24,'text-anchor':'middle',fill:'#60737a','font-size':12,'font-family':'ui-monospace'},t+'h'));
+      });
+      svg.append(el('text',{x:18,y:(H-pad.b+pad.t)/2,transform:`rotate(-90 18 ${(H-pad.b+pad.t)/2})`,'text-anchor':'middle',fill:'#405860','font-size':13},'bbox mAP@0.50:0.95'));
+      svg.append(el('text',{x:(pad.l+W-pad.r)/2,y:H-14,'text-anchor':'middle',fill:'#405860','font-size':13},'训练阶段耗时（对数尺度）'));
+      runs.forEach(run => {
+        if (!(run.training_hours > 0) || run.map == null) return;
+        const circle = el('circle',{cx:x(run.training_hours),cy:y(run.map),r:5+Math.sqrt(run.gpu_count)*2.1,fill:colors[run.family],stroke:'#fff','stroke-width':2,tabindex:0});
+        circle.append(el('title',{},`${run.id} · ${run.model} · ${run.duration_compact} · mAP ${run.map.toFixed(3)} · ${run.gpu}`));
+        svg.append(circle);
+      });
+
+      const rows = [...document.querySelectorAll('#run-table tr')];
+      const status = document.getElementById('filter-status');
+      document.querySelectorAll('.filter').forEach(button => button.addEventListener('click', () => {
+        document.querySelectorAll('.filter').forEach(item => item.setAttribute('aria-pressed','false'));
+        button.setAttribute('aria-pressed','true');
+        const filter = button.dataset.filter;
+        let visible = 0;
+        rows.forEach(row => {
+          const show = filter === 'all' || row.dataset.family === filter || row.dataset.gpu === filter;
+          row.classList.toggle('hidden', !show); if (show) visible++;
+        });
+        status.textContent = `显示 ${visible} 项实验。`;
+      }));
+
+      document.querySelectorAll('.detail-button').forEach(button => button.addEventListener('click', () => {
+        document.getElementById(button.dataset.dialog).showModal();
+      }));
+      document.querySelectorAll('dialog').forEach(dialog => dialog.addEventListener('click', event => {
+        const rect = dialog.getBoundingClientRect();
+        if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
+      }));
+    })();
+  </script>
+</body>
+</html>

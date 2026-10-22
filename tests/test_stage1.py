@@ -218,6 +218,15 @@ class ConfigLayoutTests(unittest.TestCase):
             if not isinstance(raw, dict) or not ({"train", "base"} & raw.keys()):
                 continue
             with self.subTest(config=str(path.relative_to(root))):
+                model = raw.get("model")
+                official = {f"yolo26{scale}.pt" for scale in "nslmx"}
+                if isinstance(model, str) and model.endswith(".pt") and model not in official:
+                    checkpoint = Path(model)
+                    checkpoint = checkpoint if checkpoint.is_absolute() else path.parent / checkpoint
+                    if not checkpoint.is_file():
+                        with self.assertRaisesRegex(ValueError, "existing .pt file"):
+                            load_config(path)
+                        continue
                 config = load_config(path)
                 if "architecture" in config:
                     self.assertTrue(Path(config["architecture"]).is_file())
@@ -1518,6 +1527,53 @@ class Yolo26Tests(unittest.TestCase):
                 infer_yolo(self.run, "test", predict_overrides={"imgsz": 0})
             check.assert_not_called()
 
+    def test_yolo_train_inference_is_isolated_and_preserves_source_run(self):
+        from ego_detection.yolo26 import infer_yolo
+
+        self.prepare()
+        checkpoint = self.run / "checkpoints/best.pt"
+        checkpoint.write_bytes(b"best")
+        before = {name: (self.run/name).read_bytes() for name in ("manifest.json", "parameters.json")}
+        out = self.root / "train-diagnostics"
+        detection = {"names": {0: "pillow", 1: "box"}, "detection_strides": [4,8,16,32]}
+        def worker(command, log_path, cwd):
+            self.assertEqual(command[command.index("--split")+1], "train")
+            self.assertEqual(Path(command[command.index("--output-dir")+1]), out)
+            (out/"predictions/train.bbox.json").write_text("[]")
+            log_path.write_text("inference only")
+        with patch("ego_detection.yolo26.check_yolo_environment"), \
+             patch("ego_detection.yolo26._checkpoint_detection_metadata", return_value=detection), \
+             patch("ego_detection.yolo26._run_logged", side_effect=worker):
+            result = infer_yolo(self.run, "train", out_dir=out)
+        self.assertEqual(result, out/"predictions/train.bbox.json")
+        self.assertTrue(all((self.run/name).read_bytes()==content for name,content in before.items()))
+        self.assertEqual(json.loads((out/"manifest.json").read_text())["status"], "completed")
+        with self.assertRaisesRegex(ValueError, "independent"):
+            infer_yolo(self.run, "train")
+        with self.assertRaises(FileExistsError):
+            infer_yolo(self.run, "train", out_dir=out)
+
+    def test_yolo_isolated_inference_rejects_stale_metadata_and_bad_output(self):
+        from ego_detection.yolo26 import infer_yolo
+
+        self.prepare()
+        (self.run/"checkpoints/best.pt").write_bytes(b"best")
+        with self.assertRaisesRegex(ValueError, "outside"):
+            infer_yolo(self.run, "train", out_dir=self.run/"new-output")
+        metadata=self.data/"train.json"
+        metadata.write_text(metadata.read_text()+"\n")
+        with self.assertRaisesRegex(ValueError, "fingerprint"):
+            infer_yolo(self.run, "train", out_dir=self.root/"stale")
+        self.assertFalse((self.root/"stale").exists())
+
+    def test_yolo_train_inference_cli_passes_independent_output(self):
+        out = self.root/"independent"
+        with patch.object(sys, "argv", ["ego-detection", "infer-yolo26", "--run-dir", str(self.run),
+                                         "--split", "train", "--out-dir", str(out)]), \
+             patch("ego_detection.yolo26.infer_yolo") as inference, patch("builtins.print"):
+            main()
+        inference.assert_called_once_with(self.run, "train", None, {}, out_dir=out)
+
     def test_yolo_pipeline_exports_real_submission_and_records_failure(self):
         from ego_detection.yolo26 import run_yolo
 
@@ -2265,6 +2321,140 @@ class EgoObjectsYoloTests(unittest.TestCase):
                 with patch.dict(sys.modules, {"ultralytics": SimpleNamespace(YOLO=lambda *a, **k: bad_model)}):
                     with self.assertRaises((ValueError, FileNotFoundError)):
                         verify_yolo_checkpoints(self.run, params)
+
+
+class AnnotationGovernanceTests(unittest.TestCase):
+    def test_empty_predictions_produce_miss_candidates(self):
+        from ego_detection.annotation_governance import error_candidates
+
+        try:
+            import pycocotools.cocoeval
+        except ImportError:
+            self.skipTest("optional pycocotools absent")
+        predictions = self.root / "empty.json"
+        predictions.write_text("[]")
+        result = error_candidates(self.source / "train.json", predictions, "train", "empty")
+        self.assertEqual(result["event_counts"], {"miss_or_low_confidence": 10})
+        self.assertEqual(result["metrics"]["AP"], 0.0)
+
+    def test_category_correction_updates_original_category_mapping(self):
+        from ego_detection.annotation_governance import build_derived_dataset
+        from ego_detection.data import dataset_fingerprint
+
+        self.train["categories"].append({"id": 1, "name": "box"})
+        self.train["annotations"][1].update(category_id=1, _category_id=72)
+        (self.source / "train.json").write_text(json.dumps(self.train))
+        for split in ("val", "test"):
+            path = self.source / f"{split}.json"
+            data = json.loads(path.read_text())
+            data["categories"] = self.train["categories"]
+            path.write_text(json.dumps(data))
+        (self.source / "dataset.yaml").write_text(
+            "names: [pillow, box]\nnc: 2\ntrain: images/train\nval: images/val\ntest: images/test\n")
+        self.manifest["source_fingerprints"] = dataset_fingerprint(self.source)
+        before = self.train["annotations"][0]
+        self.manifest["corrections"] = [dict(
+            split="train", image_id=before["image_id"], annotation_id=before["id"],
+            operation="replace", before=before, after={**before, "category_id": 1},
+            status="approved", reason="visually confirmed class", evidence=["review.jpg"])]
+        record = build_derived_dataset(self.source, self.root / "reclassified", self.manifest, "labels")
+        self.assertEqual(record["applied_corrections"][0]["after"]["_category_id"], 72)
+
+    def setUp(self):
+        from ego_detection.data import dataset_fingerprint
+
+        self.temp=tempfile.TemporaryDirectory(); self.addCleanup(self.temp.cleanup)
+        self.root=Path(self.temp.name); self.source=self.root/"source"
+        categories=[{"id":0,"name":"pillow"}]
+        for split,count in (("train",10),("val",1),("test",1)):
+            images=[]; annotations=[]
+            (self.source/f"images/{split}").mkdir(parents=True)
+            if split!='test': (self.source/f"labels/{split}").mkdir(parents=True)
+            for index in range(count):
+                image_id=2**54+index+{"train":0,"val":100,"test":200}[split]
+                image={"id":image_id,"file_name":f"{split}/{image_id}.jpg","width":20,"height":20,
+                       "group_id":str(index//5) if split=='train' else split,"neg_category_ids":[]}
+                Image.new('RGB',(20,20),'white').save(self.source/'images'/image['file_name'])
+                images.append(image)
+                if split!='test':
+                    annotations.append({"id":image_id,"image_id":image_id,"category_id":0,
+                                        "_category_id":413,"bbox":[5,5,10,10],"area":100,"iscrowd":0})
+                    (self.source/'labels'/Path(image['file_name']).with_suffix('.txt')).write_text('0 0.5 0.5 0.5 0.5\n')
+            (self.source/f'{split}.json').write_text(json.dumps(dict(images=images,annotations=annotations,categories=categories)))
+        (self.source/'dataset.yaml').write_text('names:\n  - pillow\nnc: 1\ntrain: images/train\nval: images/val\ntest: images/test\n')
+        self.manifest={"source_fingerprints":dataset_fingerprint(self.source),"reviews":[],"corrections":[]}
+        self.train=json.loads((self.source/'train.json').read_text())
+
+    def test_only_approved_train_corrections_are_applied(self):
+        from ego_detection.annotation_governance import build_derived_dataset
+        from ego_detection.yolo26_data import prepare_yolo_data
+
+        before=self.train['annotations'][0]; after={**before,'bbox':[4,4,12,12]}
+        self.manifest['corrections']=[dict(split='train',image_id=before['image_id'],annotation_id=before['id'],
+            operation='replace',before=before,after=after,status='approved',reason='visually confirmed',evidence=['review.jpg']),
+            dict(split='train',image_id=before['image_id'],annotation_id=before['id'],operation='delete',status='pending')]
+        result=build_derived_dataset(self.source,self.root/'labels',self.manifest,'labels')
+        changed=json.loads((self.root/'labels/train.json').read_text())['annotations'][0]
+        self.assertEqual(changed['bbox'],[4,4,12,12]); self.assertEqual(changed['area'],144)
+        self.assertTrue(result['val_test_bytes_preserved'])
+        self.assertEqual(json.loads((self.source/'train.json').read_text())['annotations'][0],before)
+        prepared=prepare_yolo_data(self.root/'labels',self.root/'run')
+        self.assertTrue(prepared['validation']['ok'])
+
+    def test_validation_edits_and_stale_reviews_are_rejected(self):
+        from ego_detection.annotation_governance import build_derived_dataset
+
+        before=self.train['annotations'][0]
+        self.manifest['corrections']=[dict(split='val',image_id=before['image_id'],annotation_id=before['id'],
+            status='approved',reason='must not alter evaluation',evidence=['review.jpg'])]
+        with self.assertRaisesRegex(ValueError,'original training'):
+            build_derived_dataset(self.source,self.root/'invalid',self.manifest,'labels')
+        self.assertFalse((self.root/'invalid').exists())
+        self.manifest['corrections']=[]; self.manifest['source_fingerprints']['train.json']='stale'
+        with self.assertRaisesRegex(ValueError,'fingerprints'):
+            build_derived_dataset(self.source,self.root/'stale',self.manifest,'baseline')
+
+    def test_added_annotation_gets_global_integer_id_and_traceable_after_state(self):
+        from ego_detection.annotation_governance import build_derived_dataset
+
+        image_id=self.train['images'][0]['id']
+        self.manifest['corrections']=[dict(split='train',image_id=image_id,annotation_id=None,
+            operation='add',before=None,after=dict(category_id=0,bbox=[1,1,3,4]),
+            status='approved',reason='separate visible object',evidence=['review.jpg'])]
+        record=build_derived_dataset(self.source,self.root/'added',self.manifest,'labels')
+        after=record['applied_corrections'][0]['after']
+        annotations=json.loads((self.root/'added/train.json').read_text())['annotations']
+        self.assertIn(after,annotations)
+        self.assertIs(type(after['id']),int)
+        self.assertEqual(record['applied_corrections'][0]['resolved_annotation_id'],after['id'])
+        self.assertGreater(after['id'],max(a['id'] for a in self.train['annotations']))
+        self.assertEqual(after['area'],12)
+        self.assertEqual(after['_category_id'],413)
+        self.assertNotIn('instance_id',after)
+
+    def test_hard_and_random_sampling_match_strata_and_preserve_large_ids(self):
+        from ego_detection.annotation_governance import build_derived_dataset
+
+        image_id=self.train['images'][0]['id']
+        self.manifest['reviews']=[dict(split='train',image_id=image_id,focus_category=0,status='verified_hard')]
+        hard=build_derived_dataset(self.source,self.root/'hard',self.manifest,'hard')
+        control=build_derived_dataset(self.source,self.root/'random',self.manifest,'random')
+        self.assertEqual(hard['train_images'],11); self.assertEqual(control['train_images'],11)
+        self.assertEqual(hard['sampling_pairs'],control['sampling_pairs'])
+        self.assertNotEqual(hard['lineage'][0]['source_image_id'],control['lineage'][0]['source_image_id'])
+        derived=json.loads((self.root/'hard/train.json').read_text())
+        self.assertTrue(all(type(i['id']) is int for i in derived['images']))
+        self.assertEqual(len({i['id'] for i in derived['images']}),11)
+        self.assertTrue(hard['validation']['ok'])
+
+    def test_review_candidates_respect_shared_capture_group_cap(self):
+        from ego_detection.annotation_governance import select_review_images
+
+        events=[dict(split='train',image_id=i['id'],category_id=0,type='candidate',priority=1)
+                for i in self.train['images']]
+        rows=select_review_images(self.source,events)
+        self.assertEqual(len(rows),4)
+        self.assertTrue(all(sum(r['group_id']==group for r in rows)<=2 for group in ['0','1']))
 
 
 class EnsembleTests(unittest.TestCase):
