@@ -1873,6 +1873,7 @@ class Yolo26Tests(unittest.TestCase):
         from ego_detection.yolo26 import _predict_worker
 
         self.prepare()
+        (self.root / "best.pt").write_bytes(b"test weights")
         params = json.loads((self.run / "parameters.json").read_text())
         params["dataset_yaml"] = "/missing-training-host/dataset.yaml"
         out = self.root / "variant"
@@ -1936,6 +1937,7 @@ class Yolo26Tests(unittest.TestCase):
         from ego_detection.yolo26 import _predict_worker
 
         self.prepare()
+        (self.root / "best.pt").write_bytes(b"test weights")
         params = json.loads((self.run / "parameters.json").read_text())
 
         class EmptyBoxes:
@@ -1962,6 +1964,11 @@ class Yolo26Tests(unittest.TestCase):
             _predict_worker(self.run, params, "test", self.root / "best.pt")
         summary = json.loads((self.run / "evaluation/test_inference_summary.json").read_text())
         self.assertEqual((summary["images"], summary["detections"]), (1, 0))
+        from ego_detection.egoobjects_data import file_sha256
+        self.assertEqual(summary["checkpoint_sha256"], file_sha256(self.root / "best.pt"))
+        self.assertEqual(summary["metadata_sha256"], file_sha256(self.data / "test.json"))
+        self.assertEqual(summary["prediction_sha256"],
+                         file_sha256(self.run / "predictions/test.bbox.json"))
         self.assertEqual((self.run / "predictions/test.bbox.json").read_text().strip(), "[]")
         with patch.object(model, "predict", return_value=iter([])), \
              patch.dict(sys.modules, {"ultralytics": SimpleNamespace(YOLO=lambda *a, **k: model)}):
@@ -1971,6 +1978,18 @@ class Yolo26Tests(unittest.TestCase):
         with patch.dict(sys.modules, {"ultralytics": SimpleNamespace(YOLO=lambda *a, **k: model)}):
             with self.assertRaisesRegex(ValueError, "checkpoint class names/order"):
                 _predict_worker(self.run, params, "test", self.root / "best.pt")
+        model.names = {0: "pillow", 1: "box"}
+        original_summary = (self.run / "evaluation/test_inference_summary.json").read_bytes()
+
+        def changed_checkpoint(**kwargs):
+            (self.root / "best.pt").write_bytes(b"changed during prediction")
+            return iter(SimpleNamespace(path=p, boxes=boxes) for p in kwargs["source"])
+
+        with patch.object(model, "predict", side_effect=changed_checkpoint), \
+             patch.dict(sys.modules, {"ultralytics": SimpleNamespace(YOLO=lambda *a, **k: model)}):
+            with self.assertRaisesRegex(ValueError, "changed during inference"):
+                _predict_worker(self.run, params, "test", self.root / "best.pt")
+        self.assertEqual((self.run / "evaluation/test_inference_summary.json").read_bytes(), original_summary)
 
     def test_yolo_rejects_corrupt_jpeg_without_repairing_source(self):
         from ego_detection.yolo26_data import verify_source_image
@@ -2526,6 +2545,185 @@ class EnsembleTests(unittest.TestCase):
                         {"weights": [1], "iou_thr": 0}):
             with self.subTest(options=options), self.assertRaises(ValueError):
                 fuse_predictions(self.images, [[self.item()]], method="nms", **options)
+
+
+    @unittest.skipUnless(importlib.util.find_spec("ensemble_boxes"), "optional ensemble-boxes absent")
+    def test_wbf_zero_scores_and_empty_sources_produce_valid_geometry(self):
+        import math
+        from ego_detection.ensemble import fuse_predictions
+
+        zeros = [self.item(score=0), self.item(x=21, score=0)]
+        self.assertEqual(fuse_predictions(self.images, [zeros, []], weights=[1, 1],
+                                         skip_box_thr=0), [])
+        self.assertEqual(fuse_predictions(self.images, [[], []], weights=[1, 1]), [])
+        self.assertEqual(fuse_predictions(self.images, [[self.item()]], weights=[1],
+                                         skip_box_thr=1), [])
+        positive = fuse_predictions(self.images, [[self.item()]], weights=[1], skip_box_thr=0)
+        mixed = fuse_predictions(self.images, [[*zeros, self.item()]], weights=[1], skip_box_thr=0)
+        self.assertEqual(mixed, positive)
+        self.assertTrue(all(math.isfinite(v) for p in mixed for v in p["bbox"]))
+
+    def test_fusion_rejects_invalid_output_geometry(self):
+        import numpy as np
+        from types import SimpleNamespace
+        from ego_detection.ensemble import fuse_predictions
+
+        for box in ([float("nan"), 0, 1, 1], [0.5, 0, 0.5, 1]):
+            result = (np.array([box]), np.array([0.9]), np.array([1]))
+            fake = SimpleNamespace(weighted_boxes_fusion=lambda *a, **kw: result)
+            with self.subTest(box=box), patch.dict(sys.modules, {"ensemble_boxes": fake}):
+                with self.assertRaisesRegex(ValueError, "box geometry"):
+                    fuse_predictions(self.images, [[self.item()]], weights=[1])
+
+
+class EnsemblePipelineTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        script = Path(__file__).resolve().parents[1] / "scripts/explore_model_ensemble.py"
+        spec = importlib.util.spec_from_file_location("ensemble_exploration", script)
+        self.module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.module)
+        self.metadata = self.root / "val.json"
+        images = [{"id": i, "width": 100, "height": 100, "group_id": str(i)} for i in (1, 2)]
+        self.document = {"info": {}, "images": images,
+                         "categories": [{"id": 1, "name": "object"}],
+                         "annotations": [{"id": i, "image_id": i, "category_id": 1,
+                                          "bbox": [10, 10, 20, 20], "area": 400,
+                                          "iscrowd": 0} for i in (1, 2)]}
+        self.metadata.write_text(json.dumps(self.document))
+        self.items = [{"image_id": i, "category_id": 1, "bbox": [10, 10, 20, 20],
+                       "score": 0.9} for i in (1, 2)]
+        self.source = self.root / "source"
+        (self.source / "predictions").mkdir(parents=True)
+        (self.source / "evaluation").mkdir()
+        for split in ("val", "test"):
+            (self.source / f"predictions/{split}.bbox.json").write_text(json.dumps(self.items))
+        self.module.write_json(self.source / "dataset_fingerprint.json", {
+            "val.json": self.module.sha256(self.metadata), "test.json": self.module.sha256(self.metadata)})
+        self.metadata_paths = {"val": self.metadata, "test": self.metadata}
+        self.config = {"sources": {"A": str(self.source), "B": str(self.root / "other")},
+                       "combinations": [{"name": "AB", "family": "pair", "sources": ["A", "B"],
+                                         "weights": [1, 1]}],
+                       "conf_types": ["box_and_model_avg"], "iou_thresholds": [0.7],
+                       "skip_box_thr": 1, "max_det": 100,
+                       "metadata": str(self.metadata), "test_metadata": str(self.metadata),
+                       "seed": 3407, "search_fraction": 0.5}
+
+    def write_summaries(self, directory=None):
+        directory = directory or self.source
+        for split in ("val", "test"):
+            self.module.write_json(directory / f"evaluation/{split}_inference_summary.json", {
+                "checkpoint": f"/{split}/best.pt", "checkpoint_sha256": "a" * 64,
+                "metadata_sha256": self.module.sha256(self.metadata),
+                "prediction_sha256": self.module.sha256(directory / f"predictions/{split}.bbox.json"),
+                "predict": {"conf": 0.001, "imgsz": 960}})
+
+    def test_candidates_reject_duplicate_unknown_empty_sources_and_bad_weights(self):
+        import copy
+
+        for sources, weights in ((["A", "A", "B"], [1, 1, 1]), (["unknown"], [1]),
+                                 ([], []), (["A", "B"], [1]),
+                                 (["A", "B"], [1, float("nan")])):
+            config = copy.deepcopy(self.config)
+            config["combinations"][0].update(sources=sources, weights=weights)
+            with self.subTest(sources=sources, weights=weights), self.assertRaises(ValueError):
+                self.module.candidates(config)
+        self.assertEqual(len(self.module.candidates(self.config)), 3)
+
+    def test_inference_audit_requires_both_complete_summaries(self):
+        with self.assertRaisesRegex(ValueError, "unverified inference source"):
+            self.module.audit_inference(self.source, self.metadata_paths)
+        self.write_summaries()
+        path = self.source / "evaluation/test_inference_summary.json"
+        path.unlink()
+        with self.assertRaisesRegex(ValueError, "test: missing inference summary"):
+            self.module.audit_inference(self.source, self.metadata_paths)
+        self.write_summaries()
+        self.module.write_json(path, {"checkpoint": "/val/best.pt",
+                                      "predict": {"conf": 0.001, "imgsz": 960}})
+        with self.assertRaisesRegex(ValueError, "missing checkpoint_sha256"):
+            self.module.audit_inference(self.source, self.metadata_paths)
+
+    def test_legacy_override_records_unverified_and_never_hides_conflicts(self):
+        with self.assertWarnsRegex(RuntimeWarning, "unverified inference source"):
+            record = self.module.audit_inference(self.source, self.metadata_paths, allow_unverified=True)
+        self.assertEqual(record["status"], "unverified")
+        self.assertEqual(len(record["issues"]), 2)
+        self.write_summaries()
+        path = self.source / "evaluation/test_inference_summary.json"
+        original = json.loads(path.read_text())
+        for changed in ({"checkpoint_sha256": "b" * 64}, {"predict": {"conf": 0.5}},
+                        {"metadata_sha256": "b" * 64}, {"prediction_sha256": "b" * 64}):
+            self.module.write_json(path, {**original, **changed})
+            for compatibility in (False, True):
+                with self.subTest(changed=changed, compatibility=compatibility), self.assertRaises(ValueError):
+                    self.module.audit_inference(self.source, self.metadata_paths,
+                                                 allow_unverified=compatibility)
+
+    def test_inference_audit_uses_content_hashes_and_binds_predictions(self):
+        self.write_summaries()
+        record = self.module.audit_inference(self.source, self.metadata_paths)
+        self.assertEqual(record["status"], "verified")  # Different paths, identical weights.
+        path = self.source / "predictions/val.bbox.json"
+        path.write_text("[]")
+        with self.assertRaisesRegex(ValueError, "prediction_sha256 mismatch"):
+            self.module.audit_inference(self.source, self.metadata_paths)
+
+    def test_single_export_cannot_bypass_inference_audit(self):
+        self.module.STATE["output"] = self.root / "export"
+        selected = {"spec": {"name": "single_A", "sources": ["A"], "method": "single"}}
+        with self.assertRaisesRegex(ValueError, "unverified inference source"):
+            self.module.export_test(self.config, selected)
+        self.assertFalse((self.root / "export/selected/submission.csv").exists())
+        self.write_summaries()
+        result = self.module.export_test(self.config, selected)
+        self.assertTrue(result["inference_verified"])
+        self.assertTrue(result["validation"]["ok"])
+
+    @unittest.skipUnless(importlib.util.find_spec("pycocotools"), "optional pycocotools absent")
+    def test_empty_predictions_use_normal_coco_metrics(self):
+        from pycocotools.coco import COCO
+
+        self.module.STATE["coco"] = COCO(str(self.metadata))
+        result = self.module.evaluate([], [1, 2], self.root / "metrics.json")
+        self.assertEqual(result["AP"], 0)
+        self.assertEqual(result["AR100"], 0)
+        self.assertEqual(result["AP_large"], -1)
+        self.assertEqual(result["per_class"]["object"], 0)
+        self.assertTrue(all(value == 0 for value in result["AP_by_IoU"].values()))
+
+    @unittest.skipUnless(importlib.util.find_spec("pycocotools") and importlib.util.find_spec("ensemble_boxes"),
+                         "optional analysis dependencies absent")
+    def test_search_completes_with_empty_single_and_filtered_fusion(self):
+        import subprocess
+
+        for name, directory_name in self.config["sources"].items():
+            directory = Path(directory_name)
+            (directory / "predictions").mkdir(parents=True, exist_ok=True)
+            for split in ("val", "test"):
+                (directory / f"predictions/{split}.bbox.json").write_text(
+                    json.dumps(self.items if name == "A" else []))
+            self.module.write_json(directory / "dataset_fingerprint.json", {
+                "val.json": self.module.sha256(self.metadata),
+                "test.json": self.module.sha256(self.metadata)})
+            self.module.write_json(directory / "parameters.json", {})
+            self.write_summaries(directory)
+        config_path = self.root / "config.json"
+        self.module.write_json(config_path, self.config)
+        output = self.root / "output"
+        process = subprocess.run([sys.executable, str(Path(self.module.__file__)), "--config", str(config_path),
+                                  "--output-dir", str(output), "--workers", "1"],
+                                 capture_output=True, text=True, timeout=60)
+        self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
+        self.assertEqual(json.loads((output / "status.json").read_text())["status"], "completed")
+        summary = json.loads((output / "summary.json").read_text())
+        self.assertEqual(summary["exported"]["spec"]["name"], "single_A")
+        self.assertTrue(summary["exported"]["inference_verified"])
+        self.assertEqual(summary["proposed"]["detections"], 0)
+        skipped = output / "candidates/single_B/course_evaluator.json"
+        self.assertEqual(json.loads(skipped.read_text())["status"], "skipped")
 
 
 if __name__ == "__main__":

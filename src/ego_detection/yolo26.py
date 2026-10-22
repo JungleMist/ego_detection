@@ -821,6 +821,9 @@ def _predict_worker(run_dir: Path, params: dict, split: str, checkpoint: Path,
     import yaml
     from ultralytics import YOLO
 
+    metadata_path = (Path(params["data_root"]) if data_root is None else data_root) / f"{split}.json"
+    checkpoint_sha = file_sha256(checkpoint)
+    metadata_sha = file_sha256(metadata_path)
     mapping = json.loads((run_dir / "category_mapping.json").read_text(encoding="utf-8"))
     to_dataset = {int(key): value for key, value in mapping["to_dataset"].items()}
     if data_root is None:
@@ -854,12 +857,17 @@ def _predict_worker(run_dir: Path, params: dict, split: str, checkpoint: Path,
             output.extend(result_predictions(result, image_map[path]["image_id"], to_dataset))
     if seen != set(paths):
         raise ValueError("Ultralytics did not return a result for every split image")
-    (output_dir / f"predictions/{split}.bbox.json").write_text(
+    if file_sha256(checkpoint) != checkpoint_sha or file_sha256(metadata_path) != metadata_sha:
+        raise ValueError("metadata or checkpoint changed during inference")
+    prediction_path = output_dir / f"predictions/{split}.bbox.json"
+    prediction_path.write_text(
         json.dumps(output, allow_nan=False) + "\n", encoding="utf-8")
     _write_json(output_dir / f"evaluation/{split}_inference_summary.json", {
         "images": len(seen), "raw_detections": raw_detections, "detections": len(output),
         "dropped_degenerate_or_exact_duplicate_boxes": raw_detections - len(output),
-        "checkpoint": str(checkpoint), "predict": predict})
+        "checkpoint": str(checkpoint), "checkpoint_sha256": checkpoint_sha,
+        "metadata_sha256": metadata_sha, "prediction_sha256": file_sha256(prediction_path),
+        "predict": predict})
 
 
 def worker_main() -> None:

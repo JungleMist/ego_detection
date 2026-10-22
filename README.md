@@ -750,3 +750,6 @@ prediction JSON, AP metrics, per-class AP CSV, submission CSV, and manifest.
 
 Before a full experiment, make a reviewed Git commit of the intended source
 files. The manifest records that commit and whether the working tree was dirty.
+
+For offline WBF search, inference fingerprint requirements, and explicit legacy
+replay, see [the WBF guide](docs/WBF.md).

@@ -55,17 +55,12 @@ def class_nms(boxes: np.ndarray, scores: np.ndarray, labels: np.ndarray,
     return sorted(keep, key=lambda index: -scores[index])
 
 
-def fuse_predictions(images: list[dict], predictions: list[list[dict]], *,
-                     weights: list[float], method: str = "wbf", iou_thr: float = 0.7,
-                     skip_box_thr: float = 0.001, conf_type: str = "box_and_model_avg",
-                     max_det: int = 100) -> list[dict]:
-    """Fuse each image in normalized xyxy, then restore pixel xywh.
-
-    NMS scores are multiplied by relative model weight (maximum weight = 1).
-    WBF confidence follows ensemble-boxes, including penalties for missing
-    model support; max_det is an explicit global per-image export cap.
-    """
-    if len(predictions) != len(weights) or not weights:
+def validate_fusion_settings(source_count: int, *, weights: list[float],
+                             method: str = "wbf", iou_thr: float = 0.7,
+                             skip_box_thr: float = 0.001,
+                             conf_type: str = "box_and_model_avg", max_det: int = 100) -> None:
+    """Validate recipes without importing optional fusion dependencies."""
+    if source_count != len(weights) or not weights:
         raise ValueError("one weight is required per prediction source")
     if any(not math.isfinite(w) or w <= 0 for w in weights):
         raise ValueError("model weights must be finite and positive")
@@ -75,6 +70,22 @@ def fuse_predictions(images: list[dict], predictions: list[list[dict]], *,
         raise ValueError("invalid confidence threshold or detection cap")
     if conf_type not in {"avg", "max", "box_and_model_avg", "absent_model_aware_avg"}:
         raise ValueError("invalid WBF confidence rule")
+
+
+def fuse_predictions(images: list[dict], predictions: list[list[dict]], *,
+                     weights: list[float], method: str = "wbf", iou_thr: float = 0.7,
+                     skip_box_thr: float = 0.001, conf_type: str = "box_and_model_avg",
+                     max_det: int = 100) -> list[dict]:
+    """Fuse each image in normalized xyxy, then restore pixel xywh.
+
+    NMS scores are multiplied by relative model weight (maximum weight = 1).
+    WBF confidence follows ensemble-boxes, including penalties for missing
+    model support; max_det is an explicit global per-image export cap.
+    Zero-score boxes are excluded because they cannot define WBF geometry.
+    """
+    validate_fusion_settings(len(predictions), weights=weights, method=method,
+                             iou_thr=iou_thr, skip_box_thr=skip_box_thr,
+                             conf_type=conf_type, max_det=max_det)
     if method == "wbf":
         from ensemble_boxes import weighted_boxes_fusion
 
@@ -83,12 +94,15 @@ def fuse_predictions(images: list[dict], predictions: list[list[dict]], *,
     for source in predictions:
         by_image = defaultdict(list)
         for item in source:
-            if item["image_id"] in image_ids and item["score"] >= skip_box_thr:
+            if (item["image_id"] in image_ids and item["score"] > 0
+                    and item["score"] >= skip_box_thr):
                 by_image[item["image_id"]].append(item)
         grouped.append(by_image)
     output = []
     for image in images:
         scale = np.array([image["width"], image["height"]] * 2, dtype=float)
+        if not np.all(np.isfinite(scale)) or np.any(scale <= 0):
+            raise ValueError("image dimensions must be finite and positive")
         box_lists, score_lists, label_lists = [], [], []
         for source in grouped:
             boxes, scores, labels = [], [], []
@@ -118,6 +132,9 @@ def fuse_predictions(images: list[dict], predictions: list[list[dict]], *,
             boxes, scores, labels = boxes[selected], scores[selected], labels[selected]
         if np.any(scores > 1 + 1e-6) or np.any(scores < 0) or not np.all(np.isfinite(scores)):
             raise ValueError("WBF confidence outside [0,1]; use box_and_model_avg to handle same-model duplicates")
+        if (not np.all(np.isfinite(boxes))
+                or np.any(boxes[:, 2:] <= boxes[:, :2])):
+            raise ValueError("fusion produced nonfinite or nonpositive box geometry")
         scores = np.clip(scores, 0, 1)  # Only tolerates floating-point roundoff.
         order = np.argsort(-scores, kind="stable")[:max_det]
         for index in order:

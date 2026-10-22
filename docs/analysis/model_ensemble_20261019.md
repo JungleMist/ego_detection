@@ -96,8 +96,11 @@ PYTHONPATH=src uv run --no-project --python 3.10 \
   --with numpy==1.26.4 --with pycocotools==2.0.11 --with ensemble-boxes==1.0.9 \
   python scripts/explore_model_ensemble.py \
   --config configs/experiments/ensemble/existing_models.json \
-  --output-dir outputs/analysis/model_ensemble_rerun --workers 3
+  --output-dir outputs/analysis/model_ensemble_rerun --workers 3 \
+  --allow-unverified-sources
 ```
+
+2026-10-22 起，聚合脚本默认要求验证和测试推理摘要包含权重、元数据及预测文件的 SHA256，以及相同的有效推理参数。本批历史运行缺少这些指纹，因此重放需显式使用 `--allow-unverified-sources`；输出会记录来源未验证，已有指纹或参数冲突仍会报错。新 YOLO 推理自动记录所需字段。文件级重放不等于补齐历史推理证据，具体约定见 [WBF 使用说明](../WBF.md)。
 
 可选分析环境的完整包版本保存在上述本地证据目录的 `analysis_requirements.txt`。搜索与评测代码为 [explore_model_ensemble.py](../../scripts/explore_model_ensemble.py)，融合实现为 [ensemble.py](../../src/ego_detection/ensemble.py)，源模型及预设网格见 [existing_models.json](../../configs/experiments/ensemble/existing_models.json)。上述运行命令复现搜索、复核和基础报告；bootstrap、模型数消融与绘图的补充脚本为本地证据目录中的 `diagnose.py` 和 `plot_and_ablate.py`。单测结果：86项，77通过，9项Linux/MMDetection检查跳过；新增融合测试均通过。
 

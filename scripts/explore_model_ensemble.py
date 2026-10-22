@@ -24,12 +24,10 @@ import re
 import subprocess
 import sys
 import time
+import warnings
 
 import numpy as np
-from pycocotools.coco import COCO
-from pycocotools.cocoeval import COCOeval
-
-from ego_detection.ensemble import fuse_predictions, split_image_groups
+from ego_detection.ensemble import fuse_predictions, split_image_groups, validate_fusion_settings
 from ego_detection.predictions import validate_prediction_items
 from ego_detection.submission import export_submission
 
@@ -50,6 +48,8 @@ def sha256(path):
 
 
 def initialize(config, output):
+    from pycocotools.coco import COCO
+
     STATE["config"] = config
     STATE["output"] = Path(output)
     STATE["metadata"] = ROOT / config["metadata"]
@@ -64,9 +64,20 @@ def initialize(config, output):
 
 def evaluate(predictions, image_ids, path):
     """Same COCOeval defaults and GT as resource/eval.py, with optional imgIds."""
+    from pycocotools.coco import COCO
+    from pycocotools.cocoeval import COCOeval
+
     buffer = io.StringIO()
     with contextlib.redirect_stdout(buffer):
-        detections = STATE["coco"].loadRes(predictions)
+        if predictions:
+            detections = STATE["coco"].loadRes(predictions)
+        else:
+            # loadRes assumes anns[0] exists; COCOeval supports an empty index.
+            detections = COCO()
+            detections.dataset = {"images": STATE["coco"].dataset["images"],
+                                  "categories": STATE["coco"].dataset["categories"],
+                                  "annotations": []}
+            detections.createIndex()
         evaluator = COCOeval(STATE["coco"], detections, "bbox")
         evaluator.params.imgIds = sorted(image_ids)
         evaluator.evaluate()
@@ -84,7 +95,8 @@ def evaluate(predictions, image_ids, path):
     result["AP_by_IoU"] = {}
     for index, threshold in enumerate(evaluator.params.iouThrs):
         precision = evaluator.eval["precision"][index, :, :, 0, -1]
-        result["AP_by_IoU"][f"{threshold:.2f}"] = float(precision[precision > -1].mean())
+        values = precision[precision > -1]
+        result["AP_by_IoU"][f"{threshold:.2f}"] = float(values.mean()) if values.size else None
     write_json(path, result)
     return result
 
@@ -119,6 +131,10 @@ def candidates(config):
     specs = [{"name": f"single_{name}", "family": "single", "method": "single", "sources": [name]}
              for name in config["sources"]]
     for combination in config["combinations"]:
+        sources = combination["sources"]
+        if (not sources or len(set(sources)) != len(sources)
+                or any(source not in config["sources"] for source in sources)):
+            raise ValueError("combination sources must be nonempty, unique, and known")
         for method in combination.get("methods", ["wbf"]):
             confidence_rules = config["conf_types"] if method == "wbf" else ["avg"]
             for confidence in confidence_rules:
@@ -129,13 +145,64 @@ def candidates(config):
                     spec.pop("methods", None)
                     spec["family"] = combination["family"] if method == "wbf" else "nms"
                     spec["name"] = f"{combination['name']}_{method}_{confidence}_{iou:g}"
+                    validate_fusion_settings(len(sources), **{key: spec[key] for key in (
+                        "weights", "method", "iou_thr", "skip_box_thr", "conf_type", "max_det")})
                     specs.append(spec)
     if len({s["name"] for s in specs}) != len(specs):
         raise ValueError("candidate names must be unique")
     return specs
 
 
-def audit(config):
+def audit_inference(directory, metadata, *, allow_unverified=False):
+    """Bind both split predictions to the recorded model and effective settings.
+
+    Historical records may be explicitly accepted as unverified. A known
+    mismatch is always an error, including in historical compatibility mode.
+    """
+    summaries, missing = {}, []
+    for split, metadata_path in metadata.items():
+        path = directory / f"evaluation/{split}_inference_summary.json"
+        if not path.is_file():
+            missing.append(f"{split}: missing inference summary")
+            continue
+        summary = json.loads(path.read_text())
+        if not isinstance(summary, dict):
+            raise ValueError(f"invalid inference summary: {path}")
+        summaries[split] = summary
+        if not isinstance(summary.get("predict"), dict):
+            missing.append(f"{split}: missing effective predict settings")
+        for key in ("checkpoint_sha256", "metadata_sha256", "prediction_sha256"):
+            digest = summary.get(key)
+            if digest is None:
+                missing.append(f"{split}: missing {key}")
+            elif not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+                raise ValueError(f"invalid {key}: {path}")
+        for key, actual in (
+                ("metadata_sha256", sha256(metadata_path)),
+                ("prediction_sha256", sha256(directory / f"predictions/{split}.bbox.json"))):
+            if summary.get(key) is not None and summary[key] != actual:
+                raise ValueError(f"{split} {key} mismatch: {directory}")
+    if len(summaries) == 2:
+        val, test = summaries["val"], summaries["test"]
+        for key in ("checkpoint_sha256", "predict"):
+            if key in val and key in test and val[key] != test[key]:
+                raise ValueError(f"val/test inference conditions differ ({key}): {directory}")
+        # Paths can differ after moving identical weights. Legacy paths still
+        # expose a known conflict when content hashes are unavailable.
+        if not all(s.get("checkpoint_sha256") for s in summaries.values()):
+            if val.get("checkpoint") and test.get("checkpoint") and val["checkpoint"] != test["checkpoint"]:
+                raise ValueError(f"val/test inference conditions differ (checkpoint): {directory}")
+    record = {"status": "unverified" if missing else "verified",
+              "issues": missing, "summaries": summaries}
+    if missing:
+        message = f"unverified inference source {directory}: {'; '.join(missing)}"
+        if not allow_unverified:
+            raise ValueError(message + "; historical replay requires --allow-unverified-sources")
+        warnings.warn(message, RuntimeWarning, stacklevel=2)
+    return record
+
+
+def audit(config, *, allow_unverified=False):
     metadata = ROOT / config["metadata"]
     records, hashes = {}, set()
     for name, source in config["sources"].items():
@@ -156,7 +223,10 @@ def audit(config):
             raise ValueError(f"invalid source: {name}")
         records[name] = {"run_dir": str(directory), "prediction_sha256": digest,
                          "fingerprint": fingerprints, "validation": validation,
-                         "parameters": params}
+                         "parameters": params,
+                         "inference_audit": audit_inference(directory, {
+                             "val": metadata, "test": ROOT / config["test_metadata"]},
+                             allow_unverified=allow_unverified)}
     return records
 
 
@@ -188,7 +258,7 @@ def confirm(results, config):
     return singles, frozen, baseline, proposed, accepted
 
 
-def export_test(config, selected):
+def export_test(config, selected, *, allow_unverified=False):
     spec = selected["spec"]
     metadata = ROOT / config["test_metadata"]
     data = json.loads(metadata.read_text())
@@ -203,14 +273,12 @@ def export_test(config, selected):
         validation = validate_prediction_items(metadata, items)
         if not validation["ok"]:
             raise ValueError(f"invalid test predictions: {source}")
-        if spec["method"] != "single":
-            summaries = [directory / f"evaluation/{split}_inference_summary.json" for split in ("val", "test")]
-            if all(p.exists() for p in summaries):
-                val, test = [json.loads(p.read_text()) for p in summaries]
-                if val.get("checkpoint") != test.get("checkpoint") or val.get("predict") != test.get("predict"):
-                    raise ValueError(f"val/test inference conditions differ: {source}")
+        inference_audit = audit_inference(directory, {
+            "val": ROOT / config["metadata"], "test": metadata},
+            allow_unverified=allow_unverified)
         predictions.append(items)
-        provenance[source] = {"prediction_sha256": sha256(path), "validation": validation}
+        provenance[source] = {"prediction_sha256": sha256(path), "validation": validation,
+                              "inference_audit": inference_audit}
     fused = predictions[0] if spec["method"] == "single" else fuse_predictions(
         data["images"], predictions, **{key: spec[key] for key in (
             "weights", "method", "iou_thr", "skip_box_thr", "conf_type", "max_det")})
@@ -222,6 +290,8 @@ def export_test(config, selected):
     validation = export_submission(metadata, path, directory / "submission.csv")
     write_json(directory / "submission_validation.json", validation)
     return {"spec": spec, "validation": validation, "test_prediction_sha256": sha256(path),
+            "inference_verified": all(p["inference_audit"]["status"] == "verified"
+                                      for p in provenance.values()),
             "submission": str(directory / "submission.csv")}
 
 
@@ -249,8 +319,9 @@ def write_report(summary):
         fused = summary["proposed"]["full"]["per_class"][category]
         lines.append(f"| {category} | {value:.6f} | {fused:.6f} | {fused-value:+.6f} |")
     lines += ["", "## 验证和复现", "",
+              f"- 入选测试来源的推理指纹是否全部验证：{summary['exported']['inference_verified']}。",
               "- 统一使用原始 val.json 与 COCOeval 默认 IoU/area/maxDets，未修改标注。",
-              "- 完整验证集上的基线和入围聚合另用 resource/eval.py --per-class 复核。",
+              "- 非空基线和入围聚合另用 resource/eval.py --per-class 复核；空预测仅使用本脚本的 COCOeval，跳过原因写入 course_evaluator.json。",
               "- 原图像 ID 保持整数；融合在逐图归一化 xyxy 上完成，输出还原为像素 xywh。",
               "- WBF 使用 ensemble-boxes；NMS 类别内去重，模型分数按相对模型权重缩放。",
               "- 检测上限为每图 100；小目标只有 51 个，AP_S 变化需谨慎解读。",
@@ -268,11 +339,14 @@ def main():
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--workers", type=int, default=3)
+    parser.add_argument("--allow-unverified-sources", action="store_true",
+                        help="replay legacy inputs with missing inference fingerprints; record as unverified")
     args = parser.parse_args()
     if args.workers < 1:
         parser.error("--workers must be positive")
     config = json.loads(args.config.read_text())
-    provenance = audit(config)
+    specs = candidates(config)
+    provenance = audit(config, allow_unverified=args.allow_unverified_sources)
     args.output_dir.mkdir(parents=True, exist_ok=False)
     write_json(args.output_dir / "config.json", config)
     data = json.loads((ROOT / config["metadata"]).read_text())
@@ -285,9 +359,8 @@ def main():
         "metadata_sha256": sha256(ROOT / config["metadata"]),
         "source_code_sha256": {str(p): sha256(p) for p in
                                (Path(__file__), ROOT / "src/ego_detection/ensemble.py")},
-        "command": sys.argv})
+        "allow_unverified_sources": args.allow_unverified_sources, "command": sys.argv})
     write_json(args.output_dir / "status.json", {"status": "running"})
-    specs = candidates(config)
     results = []
     try:
         context = multiprocessing.get_context("spawn")
@@ -312,16 +385,20 @@ def main():
         singles, shortlist, baseline, proposed, accepted = confirm(results, config)
         for row in singles + shortlist:
             directory = args.output_dir / "candidates" / row["spec"]["name"]
+            if row["detections"] == 0:
+                write_json(directory / "course_evaluator.json", {
+                    "status": "skipped", "reason": "course loadRes does not support empty predictions"})
+                continue
             command = [sys.executable, str(ROOT / "resource/eval.py"), "--gt", str(STATE["metadata"]),
                        "--pred", str(directory / "val.bbox.json"), "--per-class"]
             process = subprocess.run(command, capture_output=True, text=True, check=True)
             (directory / "course_evaluator.txt").write_text(process.stdout)
-            printed = re.findall(r"Average Precision.*?=\s+([0-9.]+)", process.stdout)
+            printed = re.findall(r"Average Precision.*?=\s+(-?[0-9.]+)", process.stdout)
             if len(printed) != 6 or any(abs(float(value) - row["full"][key]) > 0.000501
                                         for value, key in zip(printed, METRICS[:6])):
                 raise ValueError("course evaluator disagrees with full-set metrics")
         selected = proposed if accepted else baseline
-        exported = export_test(config, selected)
+        exported = export_test(config, selected, allow_unverified=args.allow_unverified_sources)
         summary = {"partition": partition, "singles": singles, "shortlist": shortlist,
                    "baseline": baseline, "proposed": proposed, "accepted": accepted,
                    "exported": exported, "search_candidates": len(specs)}
