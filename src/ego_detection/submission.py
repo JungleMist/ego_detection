@@ -10,10 +10,32 @@ from collections import defaultdict
 from pathlib import Path
 
 from .data import load_coco
+from .artifacts import file_sha256
 from .predictions import validate_prediction_items, validate_predictions
 
 
 FIELDS = ("image_id", "category_id", "bbox", "score")
+
+
+def audit_submission_pair(metadata: Path, predictions: Path, submission: Path,
+                          expected_sha256: str) -> dict:
+    """Verify a completed export without rewriting historical files."""
+    if file_sha256(submission) != expected_sha256:
+        raise ValueError("completed submission SHA256 mismatch")
+    validation = validate_predictions(metadata, predictions)
+    if not validation["ok"]:
+        raise ValueError(f"invalid saved predictions: {validation['errors'][:5]}")
+    result = validate_submission(metadata, submission)
+    if not result["ok"]:
+        raise ValueError(f"invalid saved submission: {result['errors'][:5]}")
+    grouped = defaultdict(list)
+    for detection in json.loads(predictions.read_text()):
+        grouped[detection["image_id"]].append({field: detection[field] for field in FIELDS})
+    with submission.open(newline="", encoding="utf-8") as stream:
+        for row in csv.DictReader(stream):
+            if json.loads(row["predictions"]) != grouped[int(row["id"])]:
+                raise ValueError("completed CSV differs from saved predictions")
+    return dict(result, csv_json_equivalent=True, submission_sha256=expected_sha256)
 
 
 def validate_submission(metadata: Path, submission: Path) -> dict:

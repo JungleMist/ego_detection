@@ -1,0 +1,4 @@
+base: ./yolo26m_80e_960p_p2_musgd.yaml
+
+train:
+  seed: 42

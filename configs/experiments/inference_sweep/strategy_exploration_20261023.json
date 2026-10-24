@@ -1,0 +1,166 @@
+{
+  "output": "outputs/analysis/20261023_strategy_exploration",
+  "metadata": "resource/data/val.json",
+  "baseline": "outputs/analysis/20261023_expanded_wbf/selected/fusion.json",
+  "seed": 3407,
+  "search_fraction": 0.6,
+  "gpu_ids": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "phase1": {
+    "source": "X1",
+    "sizes": [
+      800,
+      960,
+      1152
+    ],
+    "flips": [
+      false,
+      true
+    ],
+    "view_sets": [
+      "scale",
+      "flip",
+      "all"
+    ],
+    "iou_thresholds": [
+      0.75,
+      0.85,
+      0.9,
+      0.925
+    ],
+    "conf_types": [
+      "max",
+      "box_and_model_avg",
+      "absent_model_aware_avg"
+    ],
+    "skip_box_thr": 0.001,
+    "max_det": 100,
+    "input_conf": 0.001
+  },
+  "phase2": {
+    "tta_sources": [
+      "X1",
+      "X3",
+      "L1"
+    ],
+    "replace_sets": [
+      [
+        "X1"
+      ],
+      [
+        "X1",
+        "X3",
+        "L1"
+      ]
+    ],
+    "styles": [
+      "hierarchical",
+      "flat"
+    ],
+    "iou_thresholds": [
+      0.875,
+      0.925,
+      0.95
+    ],
+    "conf_types": [
+      "box_and_model_avg",
+      "absent_model_aware_avg"
+    ],
+    "preserve_total_weight_per_checkpoint": true,
+    "tta_recipe_selection": "Phase1 best non-single recipe by search AP, frozen before phase1 confirmation; phase2 can reject it."
+  },
+  "phase3": {
+    "support_components": [
+      "all_yolo",
+      "all_mmdet"
+    ],
+    "support_weight_options": [
+      [
+        2,
+        1
+      ],
+      [
+        4,
+        1
+      ]
+    ],
+    "powers": [
+      0.25,
+      0.5,
+      1.0
+    ],
+    "floors": [
+      0.0,
+      0.5
+    ],
+    "retain_complete_wbf_pool_before_reranking": true
+  },
+  "phase4": {
+    "yolo_candidates": [
+      {
+        "conf": 0.0001,
+        "max_det": 100
+      },
+      {
+        "conf": 0.001,
+        "max_det": 300
+      },
+      {
+        "conf": 0.0001,
+        "max_det": 300
+      }
+    ],
+    "mmdet_source": "R1",
+    "mmdet_thresholds": [
+      0.05,
+      0.001
+    ],
+    "mmdet_soft_nms": [
+      false,
+      true
+    ],
+    "mmdet_final_caps": [
+      100,
+      300
+    ],
+    "training": {
+      "initialization": "X1 course best checkpoint, identical for every branch",
+      "epochs": 15,
+      "patience": 0,
+      "global_batch": 32,
+      "seed": 2077,
+      "optimizer": "MuSGD",
+      "lr0": 0.0005,
+      "momentum": 0.937,
+      "warmup_epochs": 0,
+      "nbs": 64,
+      "imgsz": 960,
+      "branches": {
+        "control": {},
+        "weak_augmentation": {
+          "mosaic": 0.0,
+          "mixup": 0.0,
+          "copy_paste": 0.0,
+          "close_mosaic": 0
+        },
+        "cosine": {
+          "cos_lr": true
+        },
+        "multi_scale": {
+          "multi_scale": 0.2
+        }
+      },
+      "all_branches_use_identical_base_schedule_and_data": true,
+      "purpose": "matched continuation ablation, not a full-training replacement comparison"
+    }
+  },
+  "selection": "Search AP only; freeze per stage before confirmation. Accept only if search and confirmation exceed the stage baseline; otherwise retain baseline and continue.",
+  "confirmation_boundary": "Repeated internal diagnostic on reused course validation; not independent generalization.",
+  "test_policy": "No test labels or Public selection. Generate final test inference only after all recipes are frozen; never upload."
+}

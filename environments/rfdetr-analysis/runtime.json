@@ -1,0 +1,5 @@
+{
+  "python": "3.10.21 (main, Aug 25 2026, 14:01:09) [Clang 22.1.3 ]",
+  "source_environment": "outputs/analysis/20261024_130509_rfdetr_inference_optimization/.venv",
+  "role": "rfdetr-analysis"
+}

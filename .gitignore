@@ -9,6 +9,7 @@ wheels/
 # Virtual environments
 .venv
 .venv-cuda/
+.venvs/
 
 # Local data, generated artifacts, and editor files
 outputs/
@@ -18,3 +19,4 @@ resource/data/labels/
 *.pt
 .DS_Store
 .idea/
+._*

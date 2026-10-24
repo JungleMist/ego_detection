@@ -23,6 +23,7 @@ from .experiment import (DATA_ROOT, PROJECT_ROOT, _configure_cublas_workspace,
                          _manifest, _run_logged, _version, _write_json, environment_text, evaluate,
                          evaluate_prediction_file)
 from .predictions import validate_predictions, xyxy_to_xywh
+from .paths import relocate
 from .runs import invocation, new_run_dir, pipeline_name, timestamp
 from .submission import export_submission, validate_submission
 from .yolo26_data import prepare_yolo_data
@@ -78,7 +79,7 @@ def _load_config_document(path: Path, ancestors: frozenset[Path] = frozenset()) 
     for key in ("model", "architecture"):
         value = config.get(key)
         if isinstance(value, str) and (key != "model" or not re.fullmatch(r"yolo26[nslmx]\.pt", value)):
-            config[key] = str((path.parent / value).resolve())
+            config[key] = str((path.parent / relocate(value, PROJECT_ROOT)).resolve())
     if base is None:
         return config
     if not isinstance(base, str) or not base:
@@ -110,7 +111,8 @@ def load_config(path: Path) -> dict:
         raise ValueError("model must be a YOLO26 .pt checkpoint")
     if not re.fullmatch(r"yolo26[nslmx]\.pt", model):
         checkpoint = Path(model)
-        checkpoint = checkpoint if checkpoint.is_absolute() else path.resolve().parent / checkpoint
+        checkpoint = (Path(relocate(str(checkpoint), PROJECT_ROOT)) if checkpoint.is_absolute()
+                      else path.resolve().parent / checkpoint)
         if checkpoint.suffix != ".pt" or not checkpoint.is_file():
             raise ValueError("model must be an official YOLO26 checkpoint name or an existing .pt file")
         config["model"] = str(checkpoint.resolve())
@@ -119,7 +121,7 @@ def load_config(path: Path) -> dict:
         if not isinstance(architecture, str) or not architecture:
             raise ValueError("architecture must be a YAML file")
         architecture_path = Path(architecture)
-        architecture_path = (architecture_path if architecture_path.is_absolute() else
+        architecture_path = (Path(relocate(str(architecture_path), PROJECT_ROOT)) if architecture_path.is_absolute() else
                              path.resolve().parent / architecture_path).resolve()
         if architecture_path.suffix not in {".yaml", ".yml"} or not architecture_path.is_file():
             raise ValueError("architecture must be an existing YAML file")

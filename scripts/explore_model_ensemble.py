@@ -13,7 +13,6 @@ import argparse
 from concurrent.futures import ProcessPoolExecutor, as_completed
 import contextlib
 import csv
-import hashlib
 import importlib.metadata
 import io
 import json
@@ -30,6 +29,7 @@ import numpy as np
 from ego_detection.ensemble import fuse_predictions, split_image_groups, validate_fusion_settings
 from ego_detection.predictions import validate_prediction_items
 from ego_detection.submission import export_submission
+from ego_detection.artifacts import file_sha256
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -44,7 +44,7 @@ def write_json(path, value):
 
 
 def sha256(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    return file_sha256(path)
 
 
 def initialize(config, output):

@@ -1,0 +1,6 @@
+base: ../yolo26/yolo26x_80e_960p_p2_musgd_tuned.yaml
+
+train:
+  epochs: 100
+  seed: 2077
+  patience: 10

@@ -8,6 +8,7 @@ import math
 from collections import defaultdict
 from pathlib import Path
 
+from .artifacts import file_sha256
 from .data import load_coco
 from .yolo26_data import verify_source_image
 
@@ -18,14 +19,6 @@ COURSE_CATEGORIES = (
 )
 SOURCE_FILES = {name: f"data/EgoObjectsV1_unified_{name}.json"
                 for name in ("train", "eval", "metadata")}
-
-
-def file_sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def _write_json(path: Path, value: dict) -> None:

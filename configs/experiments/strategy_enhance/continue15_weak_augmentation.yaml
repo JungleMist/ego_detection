@@ -1,0 +1,6 @@
+base: continue15_control.yaml
+train:
+  copy_paste: 0.0
+  mosaic: 0.0
+  close_mosaic: 0
+  mixup: 0.0

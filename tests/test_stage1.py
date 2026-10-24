@@ -205,7 +205,7 @@ class ConfigLayoutTests(unittest.TestCase):
 
     def test_yolo_training_architectures_resolve(self):
         import yaml
-        from ego_detection.yolo26 import load_config
+        from ego_detection.yolo26 import load_config, _load_config_document
 
         root = Path(__file__).resolve().parents[1] / "configs"
         expected = {"yolo26s_20e.yaml", "yolo26m_20e.yaml",
@@ -218,7 +218,7 @@ class ConfigLayoutTests(unittest.TestCase):
             if not isinstance(raw, dict) or not ({"train", "base"} & raw.keys()):
                 continue
             with self.subTest(config=str(path.relative_to(root))):
-                model = raw.get("model")
+                model = _load_config_document(path).get("model")
                 official = {f"yolo26{scale}.pt" for scale in "nslmx"}
                 if isinstance(model, str) and model.endswith(".pt") and model not in official:
                     checkpoint = Path(model)
@@ -2841,3 +2841,351 @@ class FederatedSupervisionTests(unittest.TestCase):
         self.assertEqual(control['train']['epochs'], 10)
         with self.assertRaisesRegex(ValueError, 'mosaic'):
             validate_federated_train_options({})
+
+
+class TestStrategyExplorationGeometry(unittest.TestCase):
+    """Real coordinate/ranking invariants for the server strategy pipeline."""
+
+    @staticmethod
+    def module():
+        import importlib.util
+        from pathlib import Path
+        path = Path(__file__).resolve().parents[1] / "scripts/strategy_exploration.py"
+        spec = importlib.util.spec_from_file_location("strategy_exploration_tests", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def test_horizontal_flip_round_trip_and_boundary(self):
+        m = self.module()
+        for box in ([0, 0, 640, 480], [17.25, 11.5, 100.75, 29.5]):
+            np = __import__("numpy")
+            np.testing.assert_allclose(m.unflip_xywh(m.unflip_xywh(box, 640), 640), box)
+        self.assertEqual(m.unflip_xywh([0, 2, 10, 20], 640), [630, 2, 10, 20])
+
+    def test_reranking_preserves_geometry_and_penalizes_missing_support(self):
+        m = self.module()
+        supported = dict(image_id=1, category_id=0, bbox=[0, 0, 10, 10], score=0.8)
+        isolated = dict(image_id=1, category_id=1, bbox=[20, 0, 10, 10], score=0.9)
+        result = m.rerank([isolated, supported], [[supported], [supported]], [2, 1])
+        self.assertEqual(result[0], supported)
+        self.assertEqual(result[1]["bbox"], isolated["bbox"])
+        self.assertEqual(result[1]["category_id"], isolated["category_id"])
+        self.assertEqual(result[1]["score"], 0)
+        self.assertEqual(isolated["score"], 0.9)
+
+    def test_topk_is_per_image_stable_and_reranks_full_pool(self):
+        m = self.module()
+        p = lambda im, x, s: dict(image_id=im, category_id=0, bbox=[x,0,1,1], score=s)
+        items = [p(1,0,0.9),p(1,10,0.8),p(2,0,0.7),p(2,10,0.7)]
+        result = m.topk(items, 1)
+        self.assertEqual([v["bbox"][0] for v in result], [0,0])
+        reranked = m.rerank(items[:2], [[items[1]]], [1])
+        self.assertEqual(reranked[0]["bbox"],items[1]["bbox"])
+
+    def test_iou_and_invalid_weights(self):
+        m=self.module()
+        self.assertEqual(m.ious([0,0,10,10], [[0,0,10,10],[10,0,10,10]]).tolist(), [1.0,0.0])
+        for weights in ([0],[-1],[float("nan")]):
+            with self.assertRaises(ValueError):
+                m.rerank([], [[]], weights)
+
+
+    def test_source_relocation_preserves_catalog_and_other_split(self):
+        import copy
+        import importlib.util
+        import json
+        import sys
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+        scripts=Path(__file__).resolve().parents[1]/"scripts"
+        with mock.patch.object(sys,"path",[str(scripts)]+sys.path):
+            spec=importlib.util.spec_from_file_location("strategy_runner_resolution",scripts/"run_strategy_exploration.py")
+            runner=importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(runner)
+        source={"framework":"yolo","predictions":{"val":"old_val.json","test":"old_test.json"}}
+        before=copy.deepcopy(source)
+        with tempfile.TemporaryDirectory() as directory:
+            output=Path(directory)
+            (output/"source_path_overrides.json").write_text(json.dumps({"X1":{"test":"strict_fresh_test.json"}}))
+            with mock.patch.object(runner,"OUT",output),mock.patch.object(runner.S,"all_sources",return_value={"X1":source}):
+                actual=runner.resolved_source("X1")
+            self.assertEqual(actual["predictions"],{"val":"old_val.json","test":"strict_fresh_test.json"})
+            self.assertEqual(source,before)
+
+    def test_strict_source_audit_rejects_changed_prediction(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+        m=self.module()
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            metadata=root/"resource/data/test.json"
+            metadata.parent.mkdir(parents=True)
+            metadata.write_text("{}")
+            checkpoint=root/"model.pt"
+            checkpoint.write_bytes(b"trusted test checkpoint")
+            prediction=root/"fresh/predictions/test.bbox.json"
+            prediction.parent.mkdir(parents=True)
+            prediction.write_text("[]")
+            summary=prediction.parent.parent/"evaluation/test_inference_summary.json"
+            summary.parent.mkdir()
+            summary.write_text(json.dumps(dict(checkpoint=str(checkpoint),
+                checkpoint_sha256=m.sha(checkpoint),metadata_sha256=m.sha(metadata),
+                prediction_sha256=m.sha(prediction),predict={"imgsz":960})))
+            row={"predictions":{"test":str(prediction)}}
+            with mock.patch.object(m,"ROOT",root):
+                self.assertEqual(m.audit_source("X1",row,"test")["prediction"],str(prediction))
+                prediction.write_text('[{"changed":true}]')
+                with self.assertRaisesRegex(ValueError, "SHA256 mismatch"):
+                    m.audit_source("X1",row,"test")
+
+
+class RepositoryCleanupTests(unittest.TestCase):
+    def test_invalid_prediction_id_types_report_errors(self):
+        from ego_detection.predictions import validate_prediction_items
+        with tempfile.TemporaryDirectory() as directory:
+            metadata = Path(directory)/'test.json'
+            metadata.write_text(json.dumps({'images': [{'id': 1}], 'categories': [{'id': 0}]}))
+            for image_id in ([], {}, True, None):
+                result = validate_prediction_items(metadata, [dict(
+                    image_id=image_id, category_id=0, bbox=[0, 0, 1, 1], score=0.5)])
+                self.assertFalse(result['ok'])
+                self.assertEqual(result['images_with_detections'], 0)
+
+    def test_failed_json_publication_preserves_previous_artifact(self):
+        from ego_detection.artifacts import write_json
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)/'status.json'
+            write_json(path, {'status': 'completed'})
+            previous = path.read_bytes()
+            with self.assertRaises(ValueError):
+                write_json(path, {'score': float('nan')})
+            self.assertEqual(path.read_bytes(), previous)
+            self.assertEqual(list(Path(directory).iterdir()), [path])
+
+    def test_shared_suppression_is_class_aware_and_validates_parameters(self):
+        from ego_detection.postprocessing import suppress, rerank, ious
+        import numpy as np
+        first = dict(image_id=1, category_id=0, bbox=[0, 0, 10, 10], score=0.9)
+        second = dict(first, score=0.8)
+        other = dict(first, category_id=1, score=0.7)
+        predictions = [first, second, other]
+        self.assertEqual(suppress(predictions, {'kind': 'hard_nms', 'iou': 0.5}), [first, other])
+        softened = suppress(predictions, {'kind': 'soft_nms', 'mode': 'gaussian', 'sigma': 0.5})
+        self.assertEqual(len(softened), 3)
+        self.assertLess(softened[-1]['score'], second['score'])
+        self.assertEqual(second['score'], 0.8)
+        np.testing.assert_array_equal(ious(first['bbox'], np.array([first['bbox']])), [1])
+        for spec in ({'kind': 'soft_nms', 'mode': 'gaussian', 'sigma': 0},
+                     {'kind': 'hard_nms', 'iou': float('nan')}, {'kind': 'unknown'}):
+            with self.assertRaises(ValueError): suppress([], spec)
+        with self.assertRaises(ValueError): rerank([], [[]], [1], power=float('inf'))
+        self.assertEqual(rerank([first], [[first], [first]], [1e308, 1e308]), [first])
+
+    def test_rfdetr_preparation_preserves_source_and_validation(self):
+        from ego_detection.egoobjects_data import COURSE_CATEGORIES
+        from ego_detection.rfdetr_data import prepare_rfdetr_data
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); data = root/'data'; (data/'images').mkdir(parents=True)
+            Image.new('RGB', (20, 10)).save(data/'images/1.jpg')
+            categories = [{'id': i, 'name': name} for i, (_, name) in enumerate(COURSE_CATEGORIES)]
+            source = {'images': [dict(id=1, width=20, height=10, file_name='1.jpg')],
+                      'categories': categories, 'annotations': [dict(
+                          id=1, image_id=1, category_id=0, bbox=[-2, 0, 10, 5], area=50, iscrowd=0)]}
+            train = json.loads(json.dumps(source))
+            train['annotations'] += [dict(id=2, image_id=1, category_id=0, bbox=[30, 0, 1, 1]),
+                                     dict(id=3, image_id=1, category_id=0, bbox=[1, 0, 0, 1])]
+            for split, document in [('train', train), ('val', source)]:
+                (data/f'{split}.json').write_text(json.dumps(document))
+            original = {p.name: p.read_bytes() for p in data.glob('*.json')}
+            report = prepare_rfdetr_data(data, root/'derived')
+            self.assertEqual(report['splits']['train']['dropped_annotation_ids'], [2, 3])
+            self.assertEqual(report['splits']['train']['clipped_box_count'], 1)
+            derived = json.loads((root/'derived/train/_annotations.coco.json').read_text())
+            self.assertEqual(derived['annotations'][0]['bbox'], [0, 0, 8, 5])
+            self.assertEqual(json.loads((root/'derived/valid/_annotations.coco.json').read_text())['annotations'], source['annotations'])
+            self.assertFalse(report['test_split_included'])
+            self.assertEqual({p.name: p.read_bytes() for p in data.glob('*.json')}, original)
+            with self.assertRaises(FileExistsError): prepare_rfdetr_data(data, root/'derived')
+            source['images'][0]['file_name'] = '../outside.jpg'
+            (data/'val.json').write_text(json.dumps(source))
+            with self.assertRaisesRegex(ValueError, 'unsafe'): prepare_rfdetr_data(data, root/'unsafe')
+            self.assertFalse((root/'unsafe').exists())
+
+    def test_label_export_uses_metadata_order_and_keeps_empty_rows(self):
+        from ego_detection.label_predictions import organize, convert_label
+        import csv
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); labels=root/'labels'; labels.mkdir()
+            images = root/'images'; images.mkdir()
+            Image.new('RGB', (20, 10)).save(images/'1.jpg')
+            (labels/'1.txt').write_text('0 0.5 0.5 0.5 0.5 0.9\n')
+            data = dict(images=[dict(id=i, file_name=f'test/{i}.jpg', width=20, height=10) for i in [2,1]], categories=[dict(id=0, name='pillow')])
+            metadata = root/'test.json'; metadata.write_text(json.dumps(data))
+            output = root/'submission.csv'
+            self.assertTrue(organize(labels, images, output, metadata)['ok'])
+            with output.open() as stream: rows=list(csv.DictReader(stream))
+            self.assertEqual([r['id'] for r in rows], ['2', '1'])
+            self.assertEqual(rows[0]['predictions'], '[]')
+            self.assertEqual(json.loads(rows[1]['predictions'])[0]['bbox'], [5, 2.5, 10, 5])
+            with self.assertRaises(FileExistsError): organize(labels, images, output, metadata)
+            (labels/'1.txt').write_text('0 nan 0.5 0.5 0.5\n')
+            with self.assertRaises(ValueError): convert_label(labels/'1.txt', images/'1.jpg')
+
+    def test_submission_comparison_preserves_multiset_semantics(self):
+        from ego_detection.submission_comparison import parse_submission, compare_predictions
+        import csv
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/'submission.csv'
+            detection=dict(image_id=1, category_id=0, bbox=[0,0,2,2], score=0.8)
+            with path.open('w') as stream:
+                writer=csv.writer(stream);writer.writerow(['id','predictions'])
+                writer.writerow([1,json.dumps([detection,detection])])
+            rows, warnings=parse_submission(path)
+            self.assertFalse(warnings)
+            result=compare_predictions(rows,{1:[detection]},6,10)
+            self.assertEqual(result['detections_only_a'],1)
+            self.assertEqual(result['changed_rows'],1)
+
+    def test_path_relocation_keeps_fingerprints_and_unrelated_paths(self):
+        from ego_detection.paths import relocate
+        original={'path':'/home/sujunhang/ego_detection/outputs/run/best.pt','sha256':'abcdef',
+                  'others':['/tmp/example','/home/sujunhang/ego_detection_other/data']}
+        result=relocate(original, Path('/temporary/project'))
+        self.assertEqual(result['path'],'/temporary/project/outputs/run/best.pt')
+        self.assertEqual(result['sha256'],original['sha256'])
+        self.assertEqual(result['others'],original['others'])
+        self.assertTrue(original['path'].startswith('/home/'))
+
+
+class MaintenanceWorkflowTests(unittest.TestCase):
+    def load_script(self, name):
+        script = Path(__file__).resolve().parents[1]/'scripts'/f'{name}.py'
+        spec = importlib.util.spec_from_file_location(name+'_test', script)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def test_actual_rsync_skips_pt_variants_and_keeps_local_files(self):
+        import shutil
+        import subprocess
+        if shutil.which('rsync') is None:
+            self.skipTest('rsync is not installed')
+        module = self.load_script('sync_outputs')
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);source=root/'source';source.mkdir();dest=root/'dest';dest.mkdir()
+            for name in ['best.pt','best.pth','best.pt.download','epoch.ckpt',
+                         'predictions.json','config.yaml','train.log']:
+                (source/name).write_text('test fixture')
+            (dest/'local_only.json').write_text('preserve')
+            command=module.command('unused',str(source),dest,root/'backup',apply=True,lightweight=True)
+            command[-2]=str(source)+'/'
+            subprocess.run(command,check=True,capture_output=True,text=True)
+            self.assertEqual({p.name for p in dest.iterdir()},
+                             {'predictions.json','config.yaml','train.log','local_only.json'})
+
+    def test_environment_move_repairs_paths_and_preserves_compatibility(self):
+        module=self.load_script('relocate_environment')
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);source=root/'outputs/env';(source/'bin').mkdir(parents=True)
+            (source/'pyvenv.cfg').write_text('include-system-site-packages = false\n')
+            (source/'bin/tool').write_text(f'#!{source}/bin/python\n')
+            site=source/'lib/python3.10/site-packages';site.mkdir(parents=True)
+            (site/'own.pth').write_text(str(source/'lib')+'\n')
+            destination=root/'.venvs/analysis'
+            module.relocate_environment(source,destination)
+            self.assertTrue(source.is_symlink())
+            self.assertEqual(source.resolve(),destination.resolve())
+            self.assertIn(str(destination),(destination/'bin/tool').read_text())
+            self.assertIn(str(destination),(destination/'lib/python3.10/site-packages/own.pth').read_text())
+
+    def test_archive_deduplicates_and_excludes_installed_environments(self):
+        module=self.load_script('archive_reproduction_code')
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);source=root/'outputs';source.mkdir()
+            for name in ['a.py','b.py']:(source/name).write_text('print("same source")\n')
+            env=source/'odd_environment';env.mkdir();(env/'pyvenv.cfg').touch();(env/'installed.py').touch()
+            records=module.archive_sources(source,root/'archive','example')
+            self.assertEqual(len(records),2)
+            self.assertEqual(records[0]['archive'],records[1]['archive'])
+            self.assertEqual(module.check_archive(root/'archive'),2)
+            (root/'archive'/records[0]['archive']).write_text('changed')
+            with self.assertRaises(ValueError):module.check_archive(root/'archive')
+
+
+class RelocatedConfigurationTests(unittest.TestCase):
+    def test_saved_server_model_path_resolves_inside_current_project(self):
+        import ego_detection.yolo26 as yolo
+        import yaml
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);checkpoint=root/'outputs/run/best.pt'
+            checkpoint.parent.mkdir(parents=True);checkpoint.write_bytes(b'test checkpoint')
+            config=root/'config.yaml'
+            config.write_text(yaml.safe_dump(dict(
+                model='/home/sujunhang/ego_detection/outputs/run/best.pt',
+                per_gpu_batch_size=1,train={'epochs':1},predict={'batch':1})))
+            with patch.object(yolo,'PROJECT_ROOT',root):
+                actual=yolo.load_config(config)
+            self.assertEqual(actual['model'],str(checkpoint.resolve()))
+            self.assertIn('/home/sujunhang/ego_detection/',config.read_text())
+
+
+class ContinuationConfigTests(unittest.TestCase):
+    def test_inherited_variants_change_only_the_declared_training_factor(self):
+        from ego_detection.yolo26 import _load_config_document
+        directory=Path(__file__).resolve().parents[1]/'configs/experiments/strategy_enhance'
+        baseline=_load_config_document(directory/'continue15_control.yaml')
+        for branch,expected in [('cosine',{'cos_lr':True}),('multi_scale',{'multi_scale':0.2}),
+                                ('weak_augmentation',{'mosaic':0.0,'mixup':0.0,'copy_paste':0.0,'close_mosaic':0})]:
+            variant=_load_config_document(directory/f'continue15_{branch}.yaml')
+            self.assertEqual({k:v for k,v in baseline.items() if k!='train'},
+                             {k:v for k,v in variant.items() if k!='train'})
+            changes={k:variant['train'].get(k) for k in set(baseline['train'])|set(variant['train'])
+                     if baseline['train'].get(k)!=variant['train'].get(k)}
+            self.assertEqual(changes,expected)
+
+
+class CompletedExportAuditTests(unittest.TestCase):
+    def test_completed_export_is_read_only_and_rejects_tampering(self):
+        from ego_detection.artifacts import file_sha256
+        from ego_detection.submission import audit_submission_pair
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);metadata=root/'test.json';predictions=root/'test.bbox.json';csv=root/'submission.csv'
+            metadata.write_text(json.dumps(dict(images=[dict(id=1)],categories=[dict(id=0)])))
+            items=[dict(image_id=1,category_id=0,bbox=[0,0,1,1],score=0.9)]
+            predictions.write_text(json.dumps(items));export_submission(metadata,predictions,csv)
+            digest=file_sha256(csv);before={p.name:p.read_bytes() for p in root.iterdir()}
+            for _ in range(2):self.assertTrue(audit_submission_pair(metadata,predictions,csv,digest)['csv_json_equivalent'])
+            self.assertEqual({p.name:p.read_bytes() for p in root.iterdir()},before)
+            items[0]['score']=0.8;predictions.write_text(json.dumps(items))
+            with self.assertRaisesRegex(ValueError,'differs from saved predictions'):
+                audit_submission_pair(metadata,predictions,csv,digest)
+            csv.write_text('changed')
+            with self.assertRaisesRegex(ValueError,'SHA256 mismatch'):
+                audit_submission_pair(metadata,predictions,csv,digest)
+
+    def test_strategy_resume_audits_existing_export_without_overwriting(self):
+        from ego_detection.artifacts import file_sha256
+        scripts=Path(__file__).resolve().parents[1]/'scripts'
+        with patch.object(sys,'path',[str(scripts)]+sys.path):
+            spec=importlib.util.spec_from_file_location('strategy_completed_test',scripts/'run_strategy_exploration.py')
+            runner=importlib.util.module_from_spec(spec);spec.loader.exec_module(runner)
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);output=root/'outputs/study';selected=output/'selected';selected.mkdir(parents=True)
+            metadata=root/'resource/data/test.json';metadata.parent.mkdir(parents=True)
+            metadata.write_text(json.dumps(dict(images=[dict(id=1)],categories=[dict(id=0)])))
+            predictions=selected/'test.bbox.json'
+            predictions.write_text(json.dumps([dict(image_id=1,category_id=0,bbox=[0,0,1,1],score=0.9)]))
+            csv=selected/'submission.csv';export_submission(metadata,predictions,csv)
+            (output/'phase4_training_integration').mkdir()
+            (output/'phase4_training_integration/selected_context.json').write_text('{}')
+            (output/'frozen_final_recipe.json').write_text('{}')
+            (output/'summary.json').write_text(json.dumps(dict(status='completed',submission_sha256=file_sha256(csv))))
+            before={str(p):p.read_bytes() for p in root.rglob('*') if p.is_file()}
+            with patch.object(runner,'ROOT',root),patch.object(runner,'OUT',output),patch.object(runner,'status') as status:
+                self.assertEqual(runner.run_all(4)['status'],'completed')
+            status.assert_not_called()
+            self.assertEqual({str(p):p.read_bytes() for p in root.rglob('*') if p.is_file()},before)

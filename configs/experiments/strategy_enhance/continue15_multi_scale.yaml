@@ -1,0 +1,3 @@
+base: continue15_control.yaml
+train:
+  multi_scale: 0.2

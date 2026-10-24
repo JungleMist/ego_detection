@@ -1,0 +1,98 @@
+{
+  "model_class": "RFDETR2XLarge",
+  "packages": {
+    "rfdetr": "1.11.2",
+    "rfdetr-plus": "1.1.0"
+  },
+  "architecture": {
+    "encoder": "dinov2_windowed_base",
+    "hidden_dim": 512,
+    "dec_layers": 5,
+    "sa_nheads": 16,
+    "ca_nheads": 32,
+    "dec_n_points": 4,
+    "num_windows": 2,
+    "patch_size": 20,
+    "projector_scale": [
+      "P4"
+    ],
+    "out_feature_indexes": [
+      3,
+      6,
+      9,
+      12
+    ],
+    "num_classes": 10,
+    "positional_encoding_size": 44,
+    "resolution": 880,
+    "gradient_checkpointing": true
+  },
+  "train": {
+    "dataset_dir": "outputs/rfdetr2xl_20261023_deploy/dataset",
+    "output_dir": "outputs/rfdetr2xl_20261023_deploy/runs/seed42",
+    "dataset_file": "roboflow",
+    "epochs": 100,
+    "batch_size": 2,
+    "grad_accum_steps": 1,
+    "devices": 8,
+    "num_nodes": 1,
+    "strategy": "ddp",
+    "accelerator": "gpu",
+    "optimizer": "adamw",
+    "lr": 0.0001,
+    "lr_encoder": 5e-05,
+    "weight_decay": 0.0001,
+    "warmup_epochs": 2.0,
+    "lr_scheduler": "cosine",
+    "lr_scheduler_kwargs": {
+      "min_factor": 0.05
+    },
+    "seed": 42,
+    "amp_dtype": "bf16",
+    "use_ema": true,
+    "multi_scale": true,
+    "expanded_scales": true,
+    "augmentation_backend": "albumentations",
+    "num_workers": 4,
+    "eval_batch_size": 2,
+    "early_stopping": false,
+    "run_test": false,
+    "eval_max_dets": 100,
+    "eval_backend": "faster_coco_eval",
+    "eval_interval": 1,
+    "tensorboard": false,
+    "wandb": false,
+    "mlflow": false,
+    "clearml": false,
+    "checkpoint_interval": 10,
+    "num_sanity_val_steps": 2,
+    "class_names": [
+      "pillow",
+      "box",
+      "book",
+      "bottle",
+      "chair",
+      "mug",
+      "door",
+      "shelf",
+      "plate",
+      "sofa"
+    ]
+  },
+  "pretrained": {
+    "filename": "rf-detr-xxlarge.pth",
+    "url": "https://storage.googleapis.com/rfdetr/platform-licensed/rf-detr-xxlarge.pth",
+    "official_md5": "e3204689c1f0280427e4c33e6a2ac6cd",
+    "downloaded": false
+  },
+  "source_document": "AIAA4220_高分方法分享.md",
+  "notes": [
+    "Global effective batch 2 x 1 x 8 = 16; seed42 is the first planned experiment.",
+    "Document does not pin package versions or all augmentation/EMA internals; this is a method-based trial, not an exact reproduction.",
+    "Gradient checkpointing enabled as a memory safeguard; actual licensed model memory/forward/backward remain untested.",
+    "Derived train annotations retain 42480 boxes: one original zero-width box and twelve fully out-of-image boxes removed.",
+    "Validation annotations unchanged; no test data is loaded; no submission is generated.",
+    "No license acceptance, model initialization, pretrained download, or training has been performed."
+  ],
+  "historical_settings_path": "outputs/rfdetr2xl_20261023_deploy/settings.json"
+}

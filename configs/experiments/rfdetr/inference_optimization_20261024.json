@@ -1,0 +1,740 @@
+{
+  "work_directory": "/home/sujunhang/ego_detection/outputs/analysis/20261024_130509_rfdetr_inference_optimization",
+  "artifact_directory": "/mnt/public/sujunhang/ego_detection/inference_optimization/20261024_130509_rfdetr_inference_optimization",
+  "root": "/home/sujunhang/ego_detection",
+  "deployment": "/home/sujunhang/ego_detection/outputs/rfdetr2xl_20261023_deploy",
+  "sources": {
+    "R42": {
+      "framework": "rfdetr",
+      "run": "/home/sujunhang/ego_detection/outputs/rfdetr2xl_20261023_deploy/jobs/20261023_165816_seed42_8gpu_b4_80e_es5/run",
+      "checkpoint": "/home/sujunhang/ego_detection/outputs/rfdetr2xl_20261023_deploy/jobs/20261023_165816_seed42_8gpu_b4_80e_es5/run/checkpoint_best_ema.pth",
+      "checkpoint_sha256": "d76354a54b2ffc9aa63c1134ea971d2f9835939a892a6fa1508a7fc525610d78",
+      "metadata": "/home/sujunhang/ego_detection/outputs/rfdetr2xl_20261023_deploy/jobs/20261023_165816_seed42_8gpu_b4_80e_es5/run/training_config.json",
+      "source_metadata_sha256": "764320153e8d322864157b9d51838deb6ce8ad08651a0d324c13f9e77db8b92f",
+      "architecture": {
+        "encoder": "dinov2_windowed_base",
+        "hidden_dim": 512,
+        "dec_layers": 5,
+        "sa_nheads": 16,
+        "ca_nheads": 32,
+        "dec_n_points": 4,
+        "num_windows": 2,
+        "patch_size": 20,
+        "projector_scale": [
+          "P4"
+        ],
+        "out_feature_indexes": [
+          3,
+          6,
+          9,
+          12
+        ],
+        "num_classes": 10,
+        "positional_encoding_size": 44,
+        "resolution": 880,
+        "gradient_checkpointing": true
+      },
+      "class_names": [
+        "pillow",
+        "box",
+        "book",
+        "bottle",
+        "chair",
+        "mug",
+        "door",
+        "shelf",
+        "plate",
+        "sofa"
+      ],
+      "training_best_AP": 0.886195719242096,
+      "training_best_epoch_zero_based": 27
+    },
+    "R666": {
+      "framework": "rfdetr",
+      "run": "/home/sujunhang/ego_detection/outputs/rfdetr2xl_20261023_deploy/jobs/20261023_194208_seeds666_888_4gpu_b8_80e_es5/seed666/run",
+      "checkpoint": "/home/sujunhang/ego_detection/outputs/rfdetr2xl_20261023_deploy/jobs/20261023_194208_seeds666_888_4gpu_b8_80e_es5/seed666/run/checkpoint_best_ema.pth",
+      "checkpoint_sha256": "cf87f0fe6264bbc5727c617582b48c32a637ece68f3e1a67f15370b8bce8cc66",
+      "metadata": "/home/sujunhang/ego_detection/outputs/rfdetr2xl_20261023_deploy/jobs/20261023_194208_seeds666_888_4gpu_b8_80e_es5/seed666/run/training_config.json",
+      "source_metadata_sha256": "4147f5694bfa7e2cb6629b6b8d904da5a0875e0f930bb1fd9b514f3136ecc987",
+      "architecture": {
+        "encoder": "dinov2_windowed_base",
+        "hidden_dim": 512,
+        "dec_layers": 5,
+        "sa_nheads": 16,
+        "ca_nheads": 32,
+        "dec_n_points": 4,
+        "num_windows": 2,
+        "patch_size": 20,
+        "projector_scale": [
+          "P4"
+        ],
+        "out_feature_indexes": [
+          3,
+          6,
+          9,
+          12
+        ],
+        "num_classes": 10,
+        "positional_encoding_size": 44,
+        "resolution": 880,
+        "gradient_checkpointing": true
+      },
+      "class_names": [
+        "pillow",
+        "box",
+        "book",
+        "bottle",
+        "chair",
+        "mug",
+        "door",
+        "shelf",
+        "plate",
+        "sofa"
+      ],
+      "training_best_AP": 0.8930566906929016,
+      "training_best_epoch_zero_based": 48
+    },
+    "R888": {
+      "framework": "rfdetr",
+      "run": "/home/sujunhang/ego_detection/outputs/rfdetr2xl_20261023_deploy/jobs/20261023_194208_seeds666_888_4gpu_b8_80e_es5/seed888/run",
+      "checkpoint": "/home/sujunhang/ego_detection/outputs/rfdetr2xl_20261023_deploy/jobs/20261023_194208_seeds666_888_4gpu_b8_80e_es5/seed888/run/checkpoint_best_ema.pth",
+      "checkpoint_sha256": "f86d66eb1e22b61543b91234c016a90348d13c0e3e45a92bf3971941638d8bf5",
+      "metadata": "/home/sujunhang/ego_detection/outputs/rfdetr2xl_20261023_deploy/jobs/20261023_194208_seeds666_888_4gpu_b8_80e_es5/seed888/run/training_config.json",
+      "source_metadata_sha256": "9399701a7eca7b688f2e8b6a8959d7fa176472388abf6be3daac98e60aaf123a",
+      "architecture": {
+        "encoder": "dinov2_windowed_base",
+        "hidden_dim": 512,
+        "dec_layers": 5,
+        "sa_nheads": 16,
+        "ca_nheads": 32,
+        "dec_n_points": 4,
+        "num_windows": 2,
+        "patch_size": 20,
+        "projector_scale": [
+          "P4"
+        ],
+        "out_feature_indexes": [
+          3,
+          6,
+          9,
+          12
+        ],
+        "num_classes": 10,
+        "positional_encoding_size": 44,
+        "resolution": 880,
+        "gradient_checkpointing": true
+      },
+      "class_names": [
+        "pillow",
+        "box",
+        "book",
+        "bottle",
+        "chair",
+        "mug",
+        "door",
+        "shelf",
+        "plate",
+        "sofa"
+      ],
+      "training_best_AP": 0.8842016458511353,
+      "training_best_epoch_zero_based": 28
+    },
+    "YX": {
+      "framework": "yolo",
+      "run": "/home/sujunhang/ego_detection/outputs/20261022/yolo26x_2077/202610221337",
+      "checkpoint": "/home/sujunhang/ego_detection/outputs/20261022/yolo26x_2077/202610221337/ultralytics/weights/best.pt",
+      "checkpoint_sha256": "0a91d6eff627f045cf8dca026e8285b8a21184e2f4984f1cef4c6c093c32629a",
+      "metadata": "/home/sujunhang/ego_detection/outputs/20261022/yolo26x_2077/202610221337/parameters.json",
+      "source_metadata_sha256": "e2d58678cc448f70d18f83b7ada7da9ffb46f14dac011fadaaedebf1b0e36573",
+      "category_mapping": "/home/sujunhang/ego_detection/outputs/20261022/yolo26x_2077/202610221337/category_mapping.json",
+      "category_mapping_sha256": "038a26d8c4842f412b90d21c575aac6d5c057aaa15b82312d54949da89e58e07"
+    },
+    "YL": {
+      "framework": "yolo",
+      "run": "/home/sujunhang/ego_detection/outputs/20261022/yolo26l_42/202610221147",
+      "checkpoint": "/home/sujunhang/ego_detection/outputs/20261022/yolo26l_42/202610221147/ultralytics/weights/best.pt",
+      "checkpoint_sha256": "e986aae165ef814de7ee571e5ea8d294e1755e97a5ccbc5461ef33cbc1fc35ef",
+      "metadata": "/home/sujunhang/ego_detection/outputs/20261022/yolo26l_42/202610221147/parameters.json",
+      "source_metadata_sha256": "8fe9f73c75a8b0b73e49f5ac4af95a1dc3f20039d04e865b0995e7bed3088871",
+      "category_mapping": "/home/sujunhang/ego_detection/outputs/20261022/yolo26l_42/202610221147/category_mapping.json",
+      "category_mapping_sha256": "038a26d8c4842f412b90d21c575aac6d5c057aaa15b82312d54949da89e58e07"
+    }
+  },
+  "metadata": {
+    "val": {
+      "path": "/home/sujunhang/ego_detection/resource/data/val.json",
+      "sha256": "e19ea27eda121da465441e01aad4ff3a7f14fea8ba0716246aa3b436bde1c58f"
+    },
+    "test": {
+      "path": "/home/sujunhang/ego_detection/resource/data/test.json",
+      "sha256": "90ecdeda7ee05af30eb60969dfd873123fe3b33818234fb89d14cf873ed90a8a"
+    }
+  },
+  "validation_partition": {
+    "path": "/home/sujunhang/ego_detection/outputs/analysis/20261024_130509_rfdetr_inference_optimization/partition.json",
+    "sha256": "1c9e5e7d9e011350a2eec4553ff1f4a6e714248f5c19914439ed84433cdd3b6f",
+    "search_images": 563,
+    "confirmation_images": 437
+  },
+  "views": [
+    {
+      "id": "R42_s800_f0_fp32_aa1",
+      "source": "R42",
+      "size": 800,
+      "flip": false,
+      "precision": "fp32",
+      "antialias": true,
+      "threshold": 0.0001,
+      "max_det": 300,
+      "batch": 4,
+      "tf32": false,
+      "clip_to_image": true,
+      "normalization": "ImageNet",
+      "drop_background_class_id": 10,
+      "pixel_scaling": "official_uint8_chw_to_float_tensor_divisor"
+    },
+    {
+      "id": "R42_s800_f1_fp32_aa1",
+      "source": "R42",
+      "size": 800,
+      "flip": true,
+      "precision": "fp32",
+      "antialias": true,
+      "threshold": 0.0001,
+      "max_det": 300,
+      "batch": 4,
+      "tf32": false,
+      "clip_to_image": true,
+      "normalization": "ImageNet",
+      "drop_background_class_id": 10,
+      "pixel_scaling": "official_uint8_chw_to_float_tensor_divisor"
+    },
+    {
+      "id": "R42_s880_f0_fp32_aa1",
+      "source": "R42",
+      "size": 880,
+      "flip": false,
+      "precision": "fp32",
+      "antialias": true,
+      "threshold": 0.0001,
+      "max_det": 300,
+      "batch": 4,
+      "tf32": false,
+      "clip_to_image": true,
+      "normalization": "ImageNet",
+      "drop_background_class_id": 10,
+      "pixel_scaling": "official_uint8_chw_to_float_tensor_divisor"
+    },
+    {
+      "id": "R42_s880_f1_fp32_aa1",
+      "source": "R42",
+      "size": 880,
+      "flip": true,
+      "precision": "fp32",
+      "antialias": true,
+      "threshold": 0.0001,
+      "max_det": 300,
+      "batch": 4,
+      "tf32": false,
+      "clip_to_image": true,
+      "normalization": "ImageNet",
+      "drop_background_class_id": 10,
+      "pixel_scaling": "official_uint8_chw_to_float_tensor_divisor"
+    },
+    {
+      "id": "R42_s960_f0_fp32_aa1",
+      "source": "R42",
+      "size": 960,
+      "flip": false,
+      "precision": "fp32",
+      "antialias": true,
+      "threshold": 0.0001,
+      "max_det": 300,
+      "batch": 4,
+      "tf32": false,
+      "clip_to_image": true,
+      "normalization": "ImageNet",
+      "drop_background_class_id": 10,
+      "pixel_scaling": "official_uint8_chw_to_float_tensor_divisor"
+    },
+    {
+      "id": "R42_s960_f1_fp32_aa1",
+      "source": "R42",
+      "size": 960,
+      "flip": true,
+      "precision": "fp32",
+      "antialias": true,
+      "threshold": 0.0001,
+      "max_det": 300,
+      "batch": 4,
+      "tf32": false,
+      "clip_to_image": true,
+      "normalization": "ImageNet",
+      "drop_background_class_id": 10,
+      "pixel_scaling": "official_uint8_chw_to_float_tensor_divisor"
+    },
+    {
+      "id": "R42_s1040_f0_fp32_aa1",
+      "source": "R42",
+      "size": 1040,
+      "flip": false,
+      "precision": "fp32",
+      "antialias": true,
+      "threshold": 0.0001,
+      "max_det": 300,
+      "batch": 4,
+      "tf32": false,
+      "clip_to_image": true,
+      "normalization": "ImageNet",
+      "drop_background_class_id": 10,
+      "pixel_scaling": "official_uint8_chw_to_float_tensor_divisor"
+    },
+    {
+      "id": "R42_s1040_f1_fp32_aa1",
+      "source": "R42",
+      "size": 1040,
+      "flip": true,
+      "precision": "fp32",
+      "antialias": true,
+      "threshold": 0.0001,
+      "max_det": 300,
+      "batch": 4,
+      "tf32": false,
+      "clip_to_image": true,
+      "normalization": "ImageNet",
+      "drop_background_class_id": 10,
+      "pixel_scaling": "official_uint8_chw_to_float_tensor_divisor"
+    },
+    {
+      "id": "R666_s800_f0_fp32_aa1",
+      "source": "R666",
+      "size": 800,
+      "flip": false,
+      "precision": "fp32",
+      "antialias": true,
+      "threshold": 0.0001,
+      "max_det": 300,
+      "batch": 4,
+      "tf32": false,
+      "clip_to_image": true,
+      "normalization": "ImageNet",
+      "drop_background_class_id": 10,
+      "pixel_scaling": "official_uint8_chw_to_float_tensor_divisor"
+    },
+    {
+      "id": "R666_s800_f1_fp32_aa1",
+      "source": "R666",
+      "size": 800,
+      "flip": true,
+      "precision": "fp32",
+      "antialias": true,
+      "threshold": 0.0001,
+      "max_det": 300,
+      "batch": 4,
+      "tf32": false,
+      "clip_to_image": true,
+      "normalization": "ImageNet",
+      "drop_background_class_id": 10,
+      "pixel_scaling": "official_uint8_chw_to_float_tensor_divisor"
+    },
+    {
+      "id": "R666_s880_f0_fp32_aa1",
+      "source": "R666",
+      "size": 880,
+      "flip": false,
+      "precision": "fp32",
+      "antialias": true,
+      "threshold": 0.0001,
+      "max_det": 300,
+      "batch": 4,
+      "tf32": false,
+      "clip_to_image": true,
+      "normalization": "ImageNet",
+      "drop_background_class_id": 10,
+      "pixel_scaling": "official_uint8_chw_to_float_tensor_divisor"
+    },
+    {
+      "id": "R666_s880_f1_fp32_aa1",
+      "source": "R666",
+      "size": 880,
+      "flip": true,
+      "precision": "fp32",
+      "antialias": true,
+      "threshold": 0.0001,
+      "max_det": 300,
+      "batch": 4,
+      "tf32": false,
+      "clip_to_image": true,
+      "normalization": "ImageNet",
+      "drop_background_class_id": 10,
+      "pixel_scaling": "official_uint8_chw_to_float_tensor_divisor"
+    },
+    {
+      "id": "R666_s960_f0_fp32_aa1",
+      "source": "R666",
+      "size": 960,
+      "flip": false,
+      "precision": "fp32",
+      "antialias": true,
+      "threshold": 0.0001,
+      "max_det": 300,
+      "batch": 4,
+      "tf32": false,
+      "clip_to_image": true,
+      "normalization": "ImageNet",
+      "drop_background_class_id": 10,
+      "pixel_scaling": "official_uint8_chw_to_float_tensor_divisor"
+    },
+    {
+      "id": "R666_s960_f1_fp32_aa1",
+      "source": "R666",
+      "size": 960,
+      "flip": true,
+      "precision": "fp32",
+      "antialias": true,
+      "threshold": 0.0001,
+      "max_det": 300,
+      "batch": 4,
+      "tf32": false,
+      "clip_to_image": true,
+      "normalization": "ImageNet",
+      "drop_background_class_id": 10,
+      "pixel_scaling": "official_uint8_chw_to_float_tensor_divisor"
+    },
+    {
+      "id": "R666_s1040_f0_fp32_aa1",
+      "source": "R666",
+      "size": 1040,
+      "flip": false,
+      "precision": "fp32",
+      "antialias": true,
+      "threshold": 0.0001,
+      "max_det": 300,
+      "batch": 4,
+      "tf32": false,
+      "clip_to_image": true,
+      "normalization": "ImageNet",
+      "drop_background_class_id": 10,
+      "pixel_scaling": "official_uint8_chw_to_float_tensor_divisor"
+    },
+    {
+      "id": "R666_s1040_f1_fp32_aa1",
+      "source": "R666",
+      "size": 1040,
+      "flip": true,
+      "precision": "fp32",
+      "antialias": true,
+      "threshold": 0.0001,
+      "max_det": 300,
+      "batch": 4,
+      "tf32": false,
+      "clip_to_image": true,
+      "normalization": "ImageNet",
+      "drop_background_class_id": 10,
+      "pixel_scaling": "official_uint8_chw_to_float_tensor_divisor"
+    },
+    {
+      "id": "R888_s800_f0_fp32_aa1",
+      "source": "R888",
+      "size": 800,
+      "flip": false,
+      "precision": "fp32",
+      "antialias": true,
+      "threshold": 0.0001,
+      "max_det": 300,
+      "batch": 4,
+      "tf32": false,
+      "clip_to_image": true,
+      "normalization": "ImageNet",
+      "drop_background_class_id": 10,
+      "pixel_scaling": "official_uint8_chw_to_float_tensor_divisor"
+    },
+    {
+      "id": "R888_s800_f1_fp32_aa1",
+      "source": "R888",
+      "size": 800,
+      "flip": true,
+      "precision": "fp32",
+      "antialias": true,
+      "threshold": 0.0001,
+      "max_det": 300,
+      "batch": 4,
+      "tf32": false,
+      "clip_to_image": true,
+      "normalization": "ImageNet",
+      "drop_background_class_id": 10,
+      "pixel_scaling": "official_uint8_chw_to_float_tensor_divisor"
+    },
+    {
+      "id": "R888_s880_f0_fp32_aa1",
+      "source": "R888",
+      "size": 880,
+      "flip": false,
+      "precision": "fp32",
+      "antialias": true,
+      "threshold": 0.0001,
+      "max_det": 300,
+      "batch": 4,
+      "tf32": false,
+      "clip_to_image": true,
+      "normalization": "ImageNet",
+      "drop_background_class_id": 10,
+      "pixel_scaling": "official_uint8_chw_to_float_tensor_divisor"
+    },
+    {
+      "id": "R888_s880_f1_fp32_aa1",
+      "source": "R888",
+      "size": 880,
+      "flip": true,
+      "precision": "fp32",
+      "antialias": true,
+      "threshold": 0.0001,
+      "max_det": 300,
+      "batch": 4,
+      "tf32": false,
+      "clip_to_image": true,
+      "normalization": "ImageNet",
+      "drop_background_class_id": 10,
+      "pixel_scaling": "official_uint8_chw_to_float_tensor_divisor"
+    },
+    {
+      "id": "R888_s960_f0_fp32_aa1",
+      "source": "R888",
+      "size": 960,
+      "flip": false,
+      "precision": "fp32",
+      "antialias": true,
+      "threshold": 0.0001,
+      "max_det": 300,
+      "batch": 4,
+      "tf32": false,
+      "clip_to_image": true,
+      "normalization": "ImageNet",
+      "drop_background_class_id": 10,
+      "pixel_scaling": "official_uint8_chw_to_float_tensor_divisor"
+    },
+    {
+      "id": "R888_s960_f1_fp32_aa1",
+      "source": "R888",
+      "size": 960,
+      "flip": true,
+      "precision": "fp32",
+      "antialias": true,
+      "threshold": 0.0001,
+      "max_det": 300,
+      "batch": 4,
+      "tf32": false,
+      "clip_to_image": true,
+      "normalization": "ImageNet",
+      "drop_background_class_id": 10,
+      "pixel_scaling": "official_uint8_chw_to_float_tensor_divisor"
+    },
+    {
+      "id": "R888_s1040_f0_fp32_aa1",
+      "source": "R888",
+      "size": 1040,
+      "flip": false,
+      "precision": "fp32",
+      "antialias": true,
+      "threshold": 0.0001,
+      "max_det": 300,
+      "batch": 4,
+      "tf32": false,
+      "clip_to_image": true,
+      "normalization": "ImageNet",
+      "drop_background_class_id": 10,
+      "pixel_scaling": "official_uint8_chw_to_float_tensor_divisor"
+    },
+    {
+      "id": "R888_s1040_f1_fp32_aa1",
+      "source": "R888",
+      "size": 1040,
+      "flip": true,
+      "precision": "fp32",
+      "antialias": true,
+      "threshold": 0.0001,
+      "max_det": 300,
+      "batch": 4,
+      "tf32": false,
+      "clip_to_image": true,
+      "normalization": "ImageNet",
+      "drop_background_class_id": 10,
+      "pixel_scaling": "official_uint8_chw_to_float_tensor_divisor"
+    },
+    {
+      "id": "R666_s880_f0_fp16_aa1",
+      "source": "R666",
+      "size": 880,
+      "flip": false,
+      "precision": "fp16",
+      "antialias": true,
+      "threshold": 0.0001,
+      "max_det": 300,
+      "batch": 4,
+      "tf32": false,
+      "clip_to_image": true,
+      "normalization": "ImageNet",
+      "drop_background_class_id": 10,
+      "pixel_scaling": "official_uint8_chw_to_float_tensor_divisor"
+    },
+    {
+      "id": "R666_s880_f0_bf16_aa1",
+      "source": "R666",
+      "size": 880,
+      "flip": false,
+      "precision": "bf16",
+      "antialias": true,
+      "threshold": 0.0001,
+      "max_det": 300,
+      "batch": 4,
+      "tf32": false,
+      "clip_to_image": true,
+      "normalization": "ImageNet",
+      "drop_background_class_id": 10,
+      "pixel_scaling": "official_uint8_chw_to_float_tensor_divisor"
+    },
+    {
+      "id": "R666_s880_f0_fp32_aa0",
+      "source": "R666",
+      "size": 880,
+      "flip": false,
+      "precision": "fp32",
+      "antialias": false,
+      "threshold": 0.0001,
+      "max_det": 300,
+      "batch": 4,
+      "tf32": false,
+      "clip_to_image": true,
+      "normalization": "ImageNet",
+      "drop_background_class_id": 10,
+      "pixel_scaling": "official_uint8_chw_to_float_tensor_divisor"
+    },
+    {
+      "id": "YX_s960_f0_fp32",
+      "source": "YX",
+      "size": 960,
+      "flip": false,
+      "precision": "fp32",
+      "antialias": null,
+      "threshold": 0.0001,
+      "max_det": 300,
+      "batch": 4,
+      "tf32": false,
+      "clip_to_image": true,
+      "rect": false,
+      "augment": false
+    },
+    {
+      "id": "YL_s960_f0_fp32",
+      "source": "YL",
+      "size": 960,
+      "flip": false,
+      "precision": "fp32",
+      "antialias": null,
+      "threshold": 0.0001,
+      "max_det": 300,
+      "batch": 4,
+      "tf32": false,
+      "clip_to_image": true,
+      "rect": false,
+      "augment": false
+    }
+  ],
+  "search_plan": {
+    "rf_scales": [
+      800,
+      880,
+      960,
+      1040
+    ],
+    "rf_flip": [
+      false,
+      true
+    ],
+    "main_precision": "fp32",
+    "main_antialias": true,
+    "extra_precision_views": [
+      "fp16",
+      "bf16"
+    ],
+    "extra_preprocess_view": "R666_880_fp32_antialias_false",
+    "candidate_iou": [
+      0.75,
+      0.9
+    ],
+    "confidence_rules": [
+      "max",
+      "box_and_model_avg"
+    ],
+    "skip_box_thr": 0.001,
+    "upstream_per_view_max_det": 100,
+    "final_max_det": 100,
+    "tta_sets": [
+      "flip880",
+      "multi3",
+      "multi4"
+    ],
+    "model_combinations": [
+      [
+        "R666",
+        "R42"
+      ],
+      [
+        "R666",
+        "R888"
+      ],
+      [
+        "R42",
+        "R888"
+      ],
+      [
+        "R666",
+        "R42",
+        "R888"
+      ]
+    ],
+    "triple_weights": [
+      [
+        1,
+        1,
+        1
+      ],
+      [
+        2,
+        1,
+        1
+      ]
+    ],
+    "hard_nms_iou": [
+      0.5,
+      0.7,
+      0.9
+    ],
+    "soft_nms_gaussian_sigma": [
+      0.3,
+      0.5,
+      0.7
+    ],
+    "soft_nms_linear_iou": [
+      0.5,
+      0.7
+    ],
+    "cross_architecture_yolo_weights": [
+      0.25,
+      0.5,
+      1.0
+    ],
+    "geometry_rerank_powers": [
+      0.25,
+      0.5
+    ],
+    "selection": "Predeclared staged search only. Freeze best per family plus global proposal before confirmation. Adopt global search proposal only if it beats best-search single on confirmation; otherwise retain that single. No confirmation-driven recipe retuning."
+  },
+  "boundaries": [
+    "All course validation images were used during training; group holdout is an internal optimization check, not independent generalization.",
+    "Fresh validation predictions only for selection; generate fresh test predictions after freezing and confirmation.",
+    "No test labels, public leaderboard score or upload is used.",
+    "Runtime for concurrent inference is workload timing, not a controlled end-to-end latency benchmark."
+  ],
+  "implementation_revision": "Official IEEE pixel conversion; enforce and measure TF32=False after model import/loading; diagnostic predictions and candidate searches excluded before confirmation."
+}

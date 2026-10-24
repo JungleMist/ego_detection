@@ -56,7 +56,7 @@ def validate_prediction_items(metadata: Path, predictions: list) -> dict:
         if type(score) not in (int, float) or not math.isfinite(score) or not 0 <= score <= 1:
             errors.append(f"prediction {index}: invalid score")
             valid = False
-        if image_id in image_ids:
+        if type(image_id) is int and image_id in image_ids:
             covered.add(image_id)
         if valid:
             key = (image_id, category_id, *bbox, score)
