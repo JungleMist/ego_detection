@@ -1,1 +1,0 @@
-PATH=$HOME/.local/bin:$PATH uv run --no-sync python -m ego_detection prepare-yolo26 --config /home/sujunhang/ego_detection/configs/experiments/posttrain/yolo26x_p2_full_to_course_30e.yaml --run-dir /home/sujunhang/ego_detection/outputs/20261019/yolo26x_p2_full_to_course_30e/20261019151847 --gpus 8 --data-root /home/sujunhang/ego_detection/resource/data

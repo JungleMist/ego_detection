@@ -677,79 +677,9 @@
       "archive": "sources/6f743b8cc12d62faa5ea1540d9b7f232037a37281ca3e3fbc73423d44eb27ebc.py"
     },
     {
-      "original_path": "outputs/analysis/20261018_egoobjects_audit/build_report.py",
-      "sha256": "6d4d10495ecabe882245a13a319c199107eceb28c54f193914b3efa9b30a9096",
-      "archive": "sources/6d4d10495ecabe882245a13a319c199107eceb28c54f193914b3efa9b30a9096.py"
-    },
-    {
-      "original_path": "outputs/analysis/20261018_egoobjects_audit/remote_egoobjects_data.py",
-      "sha256": "b16f48526e265e5e24ec88763991664240ae7cd55af9b92f057e4ce72728c095",
-      "archive": "sources/b16f48526e265e5e24ec88763991664240ae7cd55af9b92f057e4ce72728c095.py"
-    },
-    {
-      "original_path": "outputs/analysis/20261018_egoobjects_audit/remote_yolo26.py",
-      "sha256": "90728e054b219f5997cd7cd222722433398499defeaf8578f4a4d138e93af050",
-      "archive": "sources/90728e054b219f5997cd7cd222722433398499defeaf8578f4a4d138e93af050.py"
-    },
-    {
       "original_path": "outputs/analysis/20261019_federated_fix/analyze_completed.py",
       "sha256": "1d6ab07dc32625157122294fc31f4ed43abedf845540052730b29b9596ea1942",
       "archive": "sources/1d6ab07dc32625157122294fc31f4ed43abedf845540052730b29b9596ea1942.py"
-    },
-    {
-      "original_path": "outputs/analysis/20261019_federated_fix/tests_latest.py",
-      "sha256": "6f1f4d61fd05aa6847487891dc1d20cb790d06e7a3f4baa228402c2d56a98526",
-      "archive": "sources/6f1f4d61fd05aa6847487891dc1d20cb790d06e7a3f4baa228402c2d56a98526.py"
-    },
-    {
-      "original_path": "outputs/analysis/20261019_federated_fix/server_before/src/ego_detection/__main__.py",
-      "sha256": "768e46f0272d0fae35170b016e55aa6393c231eeabe78b4cd3c70df4d938d8ea",
-      "archive": "sources/768e46f0272d0fae35170b016e55aa6393c231eeabe78b4cd3c70df4d938d8ea.py"
-    },
-    {
-      "original_path": "outputs/analysis/20261019_federated_fix/server_before/src/ego_detection/egoobjects_data.py",
-      "sha256": "b16f48526e265e5e24ec88763991664240ae7cd55af9b92f057e4ce72728c095",
-      "archive": "sources/b16f48526e265e5e24ec88763991664240ae7cd55af9b92f057e4ce72728c095.py"
-    },
-    {
-      "original_path": "outputs/analysis/20261019_federated_fix/server_before/src/ego_detection/yolo26.py",
-      "sha256": "90728e054b219f5997cd7cd222722433398499defeaf8578f4a4d138e93af050",
-      "archive": "sources/90728e054b219f5997cd7cd222722433398499defeaf8578f4a4d138e93af050.py"
-    },
-    {
-      "original_path": "outputs/analysis/20261019_federated_fix/server_before/tests/test_stage1.py",
-      "sha256": "f395a6c8f4c186b6aa1055db821333d6f9fef760d59b76504f9a25dd664b1024",
-      "archive": "sources/f395a6c8f4c186b6aa1055db821333d6f9fef760d59b76504f9a25dd664b1024.py"
-    },
-    {
-      "original_path": "outputs/analysis/20261019_federated_fix/staged/scripts/run_egoobjects_federated_comparison.py",
-      "sha256": "d1f16fc78140dd9c7f75a362113ce7594916427ccaebf385212ddbc0dbe639d2",
-      "archive": "sources/d1f16fc78140dd9c7f75a362113ce7594916427ccaebf385212ddbc0dbe639d2.py"
-    },
-    {
-      "original_path": "outputs/analysis/20261019_federated_fix/staged/src/ego_detection/egoobjects_data.py",
-      "sha256": "3433b3ae4b5fc78547ca9522664bc7d51722ee51e1f881f2f1fca95a0a4e7129",
-      "archive": "sources/3433b3ae4b5fc78547ca9522664bc7d51722ee51e1f881f2f1fca95a0a4e7129.py"
-    },
-    {
-      "original_path": "outputs/analysis/20261019_federated_fix/staged/src/ego_detection/federated_yolo.py",
-      "sha256": "b7b796d6a4857e3bd515af1ffe6f42b5e426abb1dbdb82a2223702629692bece",
-      "archive": "sources/b7b796d6a4857e3bd515af1ffe6f42b5e426abb1dbdb82a2223702629692bece.py"
-    },
-    {
-      "original_path": "outputs/analysis/20261019_federated_fix/staged/src/ego_detection/yolo26.py",
-      "sha256": "1dd036e8a8c405399c7f475d24ac32e0be8ec19f7c408d6db9b4d230451f636b",
-      "archive": "sources/1dd036e8a8c405399c7f475d24ac32e0be8ec19f7c408d6db9b4d230451f636b.py"
-    },
-    {
-      "original_path": "outputs/analysis/20261019_federated_fix/staged/tests/federated_tests_snippet.py",
-      "sha256": "100a1d2b7ca543146cf186b8f701a41e5f8ecef7caca8d2082aae23644126e2e",
-      "archive": "sources/100a1d2b7ca543146cf186b8f701a41e5f8ecef7caca8d2082aae23644126e2e.py"
-    },
-    {
-      "original_path": "outputs/analysis/20261019_federated_fix/staged/tests/test_stage1.py",
-      "sha256": "bb42882a3bfed43986bd85850e692dc5e611f13b2847561a05d1f9dfbde1212a",
-      "archive": "sources/bb42882a3bfed43986bd85850e692dc5e611f13b2847561a05d1f9dfbde1212a.py"
     },
     {
       "original_path": "outputs/analysis/20261019_model_ensemble_v2/diagnose.py",
@@ -1102,16 +1032,6 @@
       "archive": "sources/293ad9ef9182f96d07bd6cc309b1280e2bf5e9b6707b4102317155c04e4b55ab.py"
     },
     {
-      "original_path": "outputs/analysis/four_seed_wbf_20261022/snapshot/src/ego_detection/__main__.py",
-      "sha256": "a8d58ee200d4fd4cc977ce83a19074dc1541381292851acc4203fdafa669ee5e",
-      "archive": "sources/a8d58ee200d4fd4cc977ce83a19074dc1541381292851acc4203fdafa669ee5e.py"
-    },
-    {
-      "original_path": "outputs/analysis/four_seed_wbf_20261022/snapshot/src/ego_detection/annotation_governance.py",
-      "sha256": "6cfce6ff611699579eed930faa6f95cf52025836a22755976f6af99f60abeefd",
-      "archive": "sources/6cfce6ff611699579eed930faa6f95cf52025836a22755976f6af99f60abeefd.py"
-    },
-    {
       "original_path": "outputs/analysis/four_seed_wbf_20261022/snapshot/src/ego_detection/data.py",
       "sha256": "a84219a4e0c294d202f5ae56cbbaa9ef2bfc8d7aa4fb387a6ad525ba177784f4",
       "archive": "sources/a84219a4e0c294d202f5ae56cbbaa9ef2bfc8d7aa4fb387a6ad525ba177784f4.py"
@@ -1122,11 +1042,6 @@
       "archive": "sources/dbb1a70d4b76bf044522afffcfc9221437849ad08c134463e71eb14297bb8575.py"
     },
     {
-      "original_path": "outputs/analysis/four_seed_wbf_20261022/snapshot/src/ego_detection/egoobjects_data.py",
-      "sha256": "3433b3ae4b5fc78547ca9522664bc7d51722ee51e1f881f2f1fca95a0a4e7129",
-      "archive": "sources/3433b3ae4b5fc78547ca9522664bc7d51722ee51e1f881f2f1fca95a0a4e7129.py"
-    },
-    {
       "original_path": "outputs/analysis/four_seed_wbf_20261022/snapshot/src/ego_detection/ensemble.py",
       "sha256": "561a64c309d0950f3162d89d5cfbc96ea35bbfc2186a9e3a949cdcaecc444944",
       "archive": "sources/561a64c309d0950f3162d89d5cfbc96ea35bbfc2186a9e3a949cdcaecc444944.py"
@@ -1135,11 +1050,6 @@
       "original_path": "outputs/analysis/four_seed_wbf_20261022/snapshot/src/ego_detection/experiment.py",
       "sha256": "01636b154999eed9aaf80a633a9d72c8ac362bdfd8a9c02dec1639bd9470fbe4",
       "archive": "sources/01636b154999eed9aaf80a633a9d72c8ac362bdfd8a9c02dec1639bd9470fbe4.py"
-    },
-    {
-      "original_path": "outputs/analysis/four_seed_wbf_20261022/snapshot/src/ego_detection/federated_yolo.py",
-      "sha256": "b7b796d6a4857e3bd515af1ffe6f42b5e426abb1dbdb82a2223702629692bece",
-      "archive": "sources/b7b796d6a4857e3bd515af1ffe6f42b5e426abb1dbdb82a2223702629692bece.py"
     },
     {
       "original_path": "outputs/analysis/four_seed_wbf_20261022/snapshot/src/ego_detection/image_preprocessing.py",
@@ -1175,11 +1085,6 @@
       "original_path": "outputs/analysis/four_seed_wbf_20261022/snapshot/src/ego_detection/submission.py",
       "sha256": "e45314a048d353f96b40236b3f974891e97e1085e51c7809b17645b78452c596",
       "archive": "sources/e45314a048d353f96b40236b3f974891e97e1085e51c7809b17645b78452c596.py"
-    },
-    {
-      "original_path": "outputs/analysis/four_seed_wbf_20261022/snapshot/src/ego_detection/yolo26.py",
-      "sha256": "c7e5285366c2d8b00d642e50b2f694f142a59696a038a65d2d856aa6888b3ee7",
-      "archive": "sources/c7e5285366c2d8b00d642e50b2f694f142a59696a038a65d2d856aa6888b3ee7.py"
     },
     {
       "original_path": "outputs/analysis/four_seed_wbf_20261022/snapshot/src/ego_detection/yolo26_data.py",

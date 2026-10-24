@@ -15,11 +15,6 @@
       "original_path": "scripts/train_strategy_branch.py",
       "sha256": "850ce5adf06a6331917369dbc8988a93ec8044fe7056f41f30ccd61cbf6d830e",
       "archive": "sources/850ce5adf06a6331917369dbc8988a93ec8044fe7056f41f30ccd61cbf6d830e.py"
-    },
-    {
-      "original_path": "tests/test_stage1.py",
-      "sha256": "57c01512333f79f6e145bfa311bca5a72d5f089cc5b663a6d30430c18c4d3005",
-      "archive": "sources/57c01512333f79f6e145bfa311bca5a72d5f089cc5b663a6d30430c18c4d3005.py"
     }
   ]
 }

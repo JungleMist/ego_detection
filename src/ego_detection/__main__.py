@@ -103,12 +103,6 @@ def main() -> None:
         command.add_argument("--run-dir", type=Path)
         command.add_argument("--gpus", type=int, default=1)
         command.add_argument("--data-root", type=Path, default=DATA_ROOT)
-    egoobjects = sub.add_parser("run-egoobjects-yolo26", help="train course10 on original EgoObjects splits")
-    egoobjects.add_argument("--data-root", type=Path, required=True)
-    egoobjects.add_argument("--config", type=Path,
-                           default=DATA_ROOT.parents[1] / "configs/experiments/yolo26/yolo26x_80e_960p_p2_musgd.yaml")
-    egoobjects.add_argument("--run-dir", type=Path)
-    egoobjects.add_argument("--gpus", type=int, default=1)
 
     # Keep YOLO dependencies lazy so baseline and data commands remain independent.
     for name in ("prepare-yolo26", "run-yolo26"):
@@ -118,9 +112,6 @@ def main() -> None:
         command.add_argument("--run-dir", type=Path)
         command.add_argument("--gpus", type=int, default=1)
         command.add_argument("--data-root", type=Path, default=DATA_ROOT)
-        if name == "prepare-yolo26":
-            command.add_argument("--dataset-format", choices=("course", "egoobjects-course10"),
-                                 default="course")
     yolo_preflight = sub.add_parser("check-yolo26-env", help="verify Ultralytics and CUDA without MMCV")
     yolo_preflight.add_argument("--gpus", type=int, default=1)
     yolo_training = sub.add_parser("train-yolo26")
@@ -237,19 +228,14 @@ def main() -> None:
         print(f"Device report: {out}")
         print(json.dumps(result, indent=2))
     elif args.command in {"prepare-yolo26", "run-yolo26", "train-yolo26", "infer-yolo26",
-                          "sweep-yolo26", "check-yolo26-env", "run-egoobjects-yolo26", "submit-yolo26"}:
+                          "sweep-yolo26", "check-yolo26-env", "submit-yolo26"}:
         from .yolo26 import (check_yolo_environment, infer_yolo, prepare_yolo, run_yolo,
-                             run_egoobjects_yolo, submit_yolo, sweep_yolo, train_yolo)
+                             submit_yolo, sweep_yolo, train_yolo)
 
         if args.command == "prepare-yolo26":
             pipeline = pipeline_name(args.config)
-            if args.dataset_format == "egoobjects-course10":
-                pipeline = f"egoobjects_course10_{pipeline}"
             run_dir = args.run_dir or new_run_dir(pipeline)
-            print(prepare_yolo(args.config, run_dir, args.gpus, args.data_root,
-                               dataset_format=args.dataset_format))
-        elif args.command == "run-egoobjects-yolo26":
-            print(json.dumps(run_egoobjects_yolo(args.config, args.run_dir, args.gpus, args.data_root), indent=2))
+            print(prepare_yolo(args.config, run_dir, args.gpus, args.data_root))
         elif args.command == "run-yolo26":
             print(json.dumps(run_yolo(args.config, args.run_dir, args.gpus, args.data_root), indent=2))
         elif args.command == "train-yolo26":

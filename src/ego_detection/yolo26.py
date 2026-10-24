@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 
 from .data import dataset_fingerprint, load_coco
-from .egoobjects_data import file_sha256, prepare_egoobjects_data
+from .artifacts import file_sha256
 from .experiment import (DATA_ROOT, PROJECT_ROOT, _configure_cublas_workspace,
                          _manifest, _run_logged, _version, _write_json, environment_text, evaluate,
                          evaluate_prediction_file)
@@ -98,14 +98,8 @@ def load_config(path: Path) -> dict:
 
     config = _load_config_document(path)
     required = {"model", "per_gpu_batch_size", "train", "predict"}
-    if not isinstance(config, dict) or not required <= set(config) or set(config) - required - {"architecture", "supervision"}:
+    if not isinstance(config, dict) or not required <= set(config) or set(config) - required - {"architecture"}:
         raise ValueError("YOLO config requires model, per_gpu_batch_size, train, and predict")
-    supervision = config.get("supervision")
-    if supervision is not None:
-        if supervision not in {"standard", "federated"}:
-            raise ValueError("supervision must be standard or federated")
-        from .federated_yolo import validate_federated_train_options
-        validate_federated_train_options(config["train"])
     model = config["model"]
     if not isinstance(model, str) or not model:
         raise ValueError("model must be a YOLO26 .pt checkpoint")
@@ -188,14 +182,9 @@ def check_yolo_environment(num_gpus: int) -> dict:
             "cuda_visible_devices": os.environ.get("CUDA_VISIBLE_DEVICES")}
 
 
-def prepare_yolo(config_path: Path, run_dir: Path, num_gpus: int, data_root: Path = DATA_ROOT,
-                 *, dataset_format: str = "course") -> Path:
+def prepare_yolo(config_path: Path, run_dir: Path, num_gpus: int, data_root: Path = DATA_ROOT) -> Path:
     config_path, run_dir, data_root = config_path.resolve(), run_dir.resolve(), data_root.resolve()
     config = load_config(config_path)
-    if config.get("supervision") is not None and dataset_format != "egoobjects-course10":
-        raise ValueError("supervision comparison requires egoobjects-course10 metadata")
-    if dataset_format not in {"course", "egoobjects-course10"}:
-        raise ValueError(f"unsupported dataset format: {dataset_format}")
     if type(num_gpus) is not int or num_gpus < 1:
         raise ValueError("num_gpus must be positive")
     if run_dir.exists():
@@ -207,19 +196,16 @@ def prepare_yolo(config_path: Path, run_dir: Path, num_gpus: int, data_root: Pat
     for folder in ("logs", "predictions", "evaluation", "checkpoints", "visualizations"):
         (run_dir / folder).mkdir()
     pipeline = pipeline_name(config_path)
-    if dataset_format == "egoobjects-course10":
-        pipeline = f"egoobjects_course10_{pipeline}"
     manifest = {"experiment_id": run_dir.name, "stage": "yolo26", "pipeline": pipeline,
                 "model": config["model"], "run_dir": str(run_dir), "started_at": started,
                 "status": "preparing", "history": [{"status": "preparing", "at": started}],
                 "config_source": str(config_path), "config_snapshot": "config.yaml",
                 "parameters": "parameters.json", "invocation": invocation(), "gpu_count": num_gpus,
-                "dataset_format": dataset_format, "source_data_root": str(data_root),
+                "dataset_format": "course", "source_data_root": str(data_root),
                 "dataset": {split: str(data_root / f"{split}.json") for split in ("train", "val", "test")}}
     _write_json(run_dir / "manifest.json", manifest)
     try:
-        prepared = (prepare_egoobjects_data(data_root, run_dir) if dataset_format == "egoobjects-course10"
-                    else prepare_yolo_data(data_root, run_dir))
+        prepared = prepare_yolo_data(data_root, run_dir)
         metadata_root = Path(prepared.get("data_root", data_root))
         import yaml
 
@@ -247,10 +233,6 @@ def prepare_yolo(config_path: Path, run_dir: Path, num_gpus: int, data_root: Pat
                                 text=True, capture_output=True, check=True)
         (run_dir / "environment-lock.txt").write_text(frozen.stdout, encoding="utf-8")
         fingerprints = dataset_fingerprint(metadata_root)
-        if "source_fingerprints" in prepared:
-            _write_json(run_dir / "source_dataset_fingerprint.json", prepared["source_fingerprints"])
-            fingerprints.update({f"source/{key}": value
-                                 for key, value in prepared["source_fingerprints"].items()})
         if architecture_snapshot is not None:
             fingerprints[architecture_snapshot.name] = hashlib.sha256(architecture_snapshot.read_bytes()).hexdigest()
         fingerprints["derived_data/dataset.yaml"] = hashlib.sha256(
@@ -264,19 +246,14 @@ def prepare_yolo(config_path: Path, run_dir: Path, num_gpus: int, data_root: Pat
                               ("image_map", "image_map.json"),
                               ("category_mapping", "category_mapping.json")):
             _write_json(run_dir / filename, prepared[key])
-        parameters = {**({"supervision": config["supervision"],
-                           "validation_protocol": "Ultralytics AP with per-image known-class filtering"}
-                          if config.get("supervision") is not None else {}),
-                      "config_source": str(config_path), "data_root": str(metadata_root),
-                      "source_data_root": str(data_root), "dataset_format": dataset_format,
+        parameters = {"config_source": str(config_path), "data_root": str(metadata_root),
+                      "source_data_root": str(data_root), "dataset_format": "course",
                       "dataset_yaml": prepared["dataset_yaml"], "gpu_count": num_gpus,
                       "per_gpu_batch_size": config["per_gpu_batch_size"],
                       "global_batch_size": config["per_gpu_batch_size"] * num_gpus,
                       "seed": config["train"].get("seed", 0),
                       "dataset_preprocessing": prepared["validation"]["preprocessing"],
-                      "checkpoint_selection": ("Ultralytics known-class-filtered validation fitness (best.pt)"
-                                               if config.get("supervision") is not None else
-                                               "Ultralytics validation fitness (best.pt), not course AP"),
+                      "checkpoint_selection": "Ultralytics validation fitness (best.pt), not course AP",
                       "train": config["train"], "predict": config["predict"], "model": config["model"],
                       "architecture": str(architecture_snapshot) if architecture_snapshot else None,
                       "p2_enabled": p2_enabled, "detection_strides": detection_strides}
@@ -289,7 +266,7 @@ def prepare_yolo(config_path: Path, run_dir: Path, num_gpus: int, data_root: Pat
                    "checkpoint_selection", "p2_enabled", "detection_strides")},
                   architecture=str(architecture_snapshot) if architecture_snapshot else None,
                   dataset_yaml=prepared["dataset_yaml"],
-                  dataset=dataset, source_train=prepared.get("source_train", str(data_root / "train.json")),
+                  dataset=dataset, source_train=str(data_root / "train.json"),
                   dropped_train_annotation_ids=prepared["dropped_train_annotation_ids"])
         return run_dir
     except Exception as exc:
@@ -745,46 +722,6 @@ def run_yolo(config: Path, run_dir: Path | None, num_gpus: int, data_root: Path 
         raise
 
 
-def run_egoobjects_yolo(config: Path, run_dir: Path | None, num_gpus: int, data_root: Path) -> dict:
-    """Prepare raw EgoObjects and train only; keep official test data held out."""
-    _configure_cublas_workspace()
-    check_yolo_environment(num_gpus)
-    run_dir = (run_dir or new_run_dir(f"egoobjects_course10_{pipeline_name(config)}")).resolve()
-    prepare_yolo(config, run_dir, num_gpus, data_root, dataset_format="egoobjects-course10")
-    try:
-        best = train_yolo(run_dir, num_gpus)
-        _manifest(run_dir, status="completed", best_checkpoint=str(best),
-                  final_checkpoint=str(run_dir / "checkpoints/last.pt"))
-        return {"run_dir": str(run_dir), "best_checkpoint": str(best),
-                "last_checkpoint": str(run_dir / "checkpoints/last.pt"),
-                "training_summary": str(run_dir / "training_summary.json")}
-    except Exception as exc:
-        _manifest(run_dir, status="failed", failed_stage="train", error=str(exc))
-        raise
-
-
-def verify_yolo_checkpoints(run_dir: Path, params: dict) -> None:
-    """Check loadability, class order and detection strides on the training host."""
-    import yaml
-    from ultralytics import YOLO
-
-    names = yaml.safe_load(Path(params["dataset_yaml"]).read_text(encoding="utf-8"))["names"]
-    report = {}
-    for name in ("best", "last"):
-        checkpoint = run_dir / "ultralytics/weights" / f"{name}.pt"
-        if not checkpoint.is_file() or checkpoint.stat().st_size == 0:
-            raise FileNotFoundError(f"nonempty checkpoint required: {checkpoint}")
-        model = YOLO(str(checkpoint), task="detect")
-        actual_names = dict(enumerate(model.names)) if isinstance(model.names, list) else model.names
-        strides = model.model.stride.tolist()
-        if actual_names != dict(enumerate(names)) or strides != params["detection_strides"]:
-            raise ValueError(f"checkpoint classes or detection strides differ: {checkpoint}")
-        report[name] = {"path": str(checkpoint), "sha256": file_sha256(checkpoint),
-                        "names": actual_names, "detection_strides": strides, "loadable": True}
-        del model
-    _write_json(run_dir / "checkpoint_validation.json", report)
-
-
 def _train_worker(run_dir: Path, params: dict) -> None:
     from ultralytics import YOLO
 
@@ -804,17 +741,10 @@ def _train_worker(run_dir: Path, params: dict) -> None:
     architecture = params.get("architecture")
     model = YOLO(architecture or str(checkpoint), task="detect")
     devices = list(range(params["gpu_count"]))
-    trainer_options = {}
-    if params.get("supervision") is not None:
-        from .federated_yolo import FederatedControlTrainer, FederatedMaskedTrainer
-        trainer_options["trainer"] = (FederatedMaskedTrainer if params["supervision"] == "federated"
-                                      else FederatedControlTrainer)
-    model.train(**trainer_options, **params["train"], **({"pretrained": str(checkpoint)} if architecture else {}),
+    model.train(**params["train"], **({"pretrained": str(checkpoint)} if architecture else {}),
                 data=params["dataset_yaml"], batch=params["global_batch_size"],
                 device=devices if len(devices) > 1 else devices[0],
                 project=str(run_dir), name="ultralytics", exist_ok=True)
-    if params.get("dataset_format") == "egoobjects-course10":
-        verify_yolo_checkpoints(run_dir, params)
 
 
 def _predict_worker(run_dir: Path, params: dict, split: str, checkpoint: Path,

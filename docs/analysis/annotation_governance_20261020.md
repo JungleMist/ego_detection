@@ -13,15 +13,14 @@
 
 类别映射（课程ID=名称→原始ID）：0=pillow→413；1=box→72；2=book→64；3=bottle→67；4=chair→118；5=mug→359；6=door→184；7=shelf→493；8=plate→419；9=sofa→516。
 
-与原始 EgoObjects 元数据核对：{'images_matched': 11000, 'matched': 46688}。核对字段包含图像尺寸、拍摄组、视频帧、负类别列表，以及标注图像ID、类别、bbox、area和实例ID；来源一致不代表语义标注无误。
 COCO/YOLO标签逐图对应检查未发现不一致。训练集既有退化框482256仍由基线清理机制剔除，不算本轮新增收益。
 训练集另有12个正面积框裁剪后为空，验证集有2个；既有YOLO转换会剔除这些框，也不计新增治理收益。例如复核图78/83对应104111/104181，不能把它们的未检出解释成模型能力不足。
-约74%的未知组合不能解释成漏标率。负类别冲突仅记录，不把全量EgoObjects的监督方案直接套到课程训练。
+约74%的未知组合不能解释成漏标率。负类别冲突仅记录。
 train/val无共同图像ID，但共享244个拍摄组和1343个实例ID；后续结果仍需注意课程划分的组内评估特点。
 
 ## 2. 指定权重与真实推理
 
-- 源课程实验：`202610131448`；模型为YOLO26x-P2，未使用全量数据模型。
+- 源课程实验：`202610131448`；模型为YOLO26x-P2。
 - 权重SHA-256：`48688ee83f56200f851e694be2720a022cbd51ddd7895f67de9d060349c5e3b0`。
 - 验证重跑AP=0.8790086，与历史课程AP约0.879一致。
 - 使用`imgsz=960,batch=4,conf=0.001,max_det=100`；类别顺序和步长[4,8,16,32]检查通过。
@@ -87,7 +86,7 @@ OUT=outputs/analysis/20261020_annotation_governance
 RUN=outputs/20261013/yolo26x_80e_960p_p2_scale_mosaic/202610131448
 CUDA_VISIBLE_DEVICES=1 uv run --no-sync python -m ego_detection infer-yolo26 --run-dir "$RUN" --split val --out-dir "$OUT/infer_val_rerun" --predict.imgsz=960 --predict.batch=4 --predict.conf=0.001 --predict.max_det=100
 CUDA_VISIBLE_DEVICES=1 uv run --no-sync python -m ego_detection infer-yolo26 --run-dir "$RUN" --split train --out-dir "$OUT/infer_train_rerun" --predict.imgsz=960 --predict.batch=4 --predict.conf=0.001 --predict.max_det=100
-PYTHONPATH=src uv run --no-sync python scripts/govern_course_annotations.py audit --out-dir "$OUT" --raw-train /path/to/EgoObjectsV1_unified_train.json
+PYTHONPATH=src uv run --no-sync python scripts/govern_course_annotations.py audit --out-dir "$OUT"
 PYTHONPATH=src uv run --no-sync python scripts/govern_course_annotations.py ledger --split train --predictions "$OUT/infer_train_rerun/predictions/train.bbox.json" --name course_B_train --output "$OUT/train_ledger.json"
 PYTHONPATH=src uv run --no-sync python scripts/govern_course_annotations.py ledger --split val --predictions "$OUT/infer_val_rerun/predictions/val.bbox.json" --name single_B --output "$OUT/val_single_ledger.json"
 ENSEMBLE=outputs/analysis/20261019_model_ensemble_v2/selected/val.bbox.json

@@ -1,5 +1,0 @@
-base: yolo26x_p2_10e_masked.yaml
-train:
-  epochs: 80
-  patience: 10
-  warmup_epochs: 5

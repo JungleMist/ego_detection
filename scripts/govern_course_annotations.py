@@ -108,7 +108,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--data-root',type=Path,default=Path('resource/data'))
     commands=parser.add_subparsers(dest='stage',required=True)
-    audit=commands.add_parser('audit'); audit.add_argument('--out-dir',type=Path,required=True); audit.add_argument('--raw-train',type=Path)
+    audit=commands.add_parser('audit'); audit.add_argument('--out-dir',type=Path,required=True)
     ledger=commands.add_parser('ledger'); ledger.add_argument('--split',choices=['train','val'],required=True)
     ledger.add_argument('--predictions',type=Path,required=True); ledger.add_argument('--name',required=True); ledger.add_argument('--output',type=Path,required=True)
     review=commands.add_parser('review'); review.add_argument('--out-dir',type=Path,required=True)
@@ -119,7 +119,7 @@ def main():
     build.add_argument('--out-dir',type=Path,required=True); build.add_argument('--mode',choices=['baseline','labels','hard','random'],required=True)
     args=parser.parse_args(); data_root=args.data_root.resolve()
     if args.stage=='audit':
-        result=audit_annotations(data_root,args.raw_train); write_json(args.out_dir/'audit.json',result)
+        result=audit_annotations(data_root); write_json(args.out_dir/'audit.json',result)
         write_json(args.out_dir/'positive_negative_conflicts.json',
                    [row for row in result['issues'] if row['type']=='positive_negative_conflict'])
         with (args.out_dir/'unknown_image_class_pairs.csv').open('w',newline='') as stream:

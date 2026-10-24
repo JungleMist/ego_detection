@@ -8,7 +8,7 @@ import math
 from pathlib import Path
 
 from .artifacts import file_sha256, write_json
-from .egoobjects_data import COURSE_CATEGORIES
+from .categories import COURSE_CATEGORIES
 from .yolo26_data import verify_source_image
 
 

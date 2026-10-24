@@ -877,21 +877,6 @@
       "archive": "sources/e72cfd4a8b617f29c1bb435bfc6121bd06b95e5cd118a9cf209fdc9608e29799.py"
     },
     {
-      "original_path": "outputs/20261019/egoobjects_course10_yolo26x_p2_80e_masked_es10_warmup5/202610192315/ultralytics_settings/Ultralytics/DDP/_temp_ojrkq3oh140233342089440.py",
-      "sha256": "a382e7470b77331c1e206bac1ea65b5407003a290a99cdb25af04ceeda3a7c7a",
-      "archive": "sources/a382e7470b77331c1e206bac1ea65b5407003a290a99cdb25af04ceeda3a7c7a.py"
-    },
-    {
-      "original_path": "outputs/20261019/yolo26_course_posttrain_audit/reproduce_prepare.sh",
-      "sha256": "53ae87e178154a50428015e3497e3ffdb7cea8d2c9eee945540ac9cdfd5f7014",
-      "archive": "sources/53ae87e178154a50428015e3497e3ffdb7cea8d2c9eee945540ac9cdfd5f7014.sh"
-    },
-    {
-      "original_path": "outputs/20261019/yolo26_course_posttrain_audit/run_queue.py",
-      "sha256": "5be68d1b7d772861bd53c8f9fea6bc5e7e75c22b02ff9eef2266df3e665c4abc",
-      "archive": "sources/5be68d1b7d772861bd53c8f9fea6bc5e7e75c22b02ff9eef2266df3e665c4abc.py"
-    },
-    {
       "original_path": "outputs/20261020/deformable_detr_r50_adamw_80e_960p_accum64_es5_aug/202610200851/config.py",
       "sha256": "bf342022d67081fae6b36fc8b57e8da257b8a38fdcb691fc43367c0a1d07c19e",
       "archive": "sources/bf342022d67081fae6b36fc8b57e8da257b8a38fdcb691fc43367c0a1d07c19e.py"
@@ -1402,21 +1387,6 @@
       "archive": "sources/47230d6e372a636bb363ec0fada7aa04362f6c1fb0c4a79cda8e17a04672605c.py"
     },
     {
-      "original_path": "outputs/analysis/20261019_federated_fix/server_before/src/ego_detection/egoobjects_data.py",
-      "sha256": "b16f48526e265e5e24ec88763991664240ae7cd55af9b92f057e4ce72728c095",
-      "archive": "sources/b16f48526e265e5e24ec88763991664240ae7cd55af9b92f057e4ce72728c095.py"
-    },
-    {
-      "original_path": "outputs/analysis/20261019_federated_fix/server_before/src/ego_detection/yolo26.py",
-      "sha256": "90728e054b219f5997cd7cd222722433398499defeaf8578f4a4d138e93af050",
-      "archive": "sources/90728e054b219f5997cd7cd222722433398499defeaf8578f4a4d138e93af050.py"
-    },
-    {
-      "original_path": "outputs/analysis/20261019_federated_fix/server_before/tests/test_stage1.py",
-      "sha256": "6f1f4d61fd05aa6847487891dc1d20cb790d06e7a3f4baa228402c2d56a98526",
-      "archive": "sources/6f1f4d61fd05aa6847487891dc1d20cb790d06e7a3f4baa228402c2d56a98526.py"
-    },
-    {
       "original_path": "outputs/analysis/20261020_annotation_governance/ego_governance_verify_remote.py",
       "sha256": "50629617b43815b2392acc25fcce8ab4c525614defb7d6e0239d8538801fe6a9",
       "archive": "sources/50629617b43815b2392acc25fcce8ab4c525614defb7d6e0239d8538801fe6a9.py"
@@ -1432,11 +1402,6 @@
       "archive": "sources/293ad9ef9182f96d07bd6cc309b1280e2bf5e9b6707b4102317155c04e4b55ab.py"
     },
     {
-      "original_path": "outputs/analysis/20261020_annotation_governance/code/src/ego_detection/__main__.py",
-      "sha256": "a8d58ee200d4fd4cc977ce83a19074dc1541381292851acc4203fdafa669ee5e",
-      "archive": "sources/a8d58ee200d4fd4cc977ce83a19074dc1541381292851acc4203fdafa669ee5e.py"
-    },
-    {
       "original_path": "outputs/analysis/20261020_annotation_governance/code/src/ego_detection/data.py",
       "sha256": "a84219a4e0c294d202f5ae56cbbaa9ef2bfc8d7aa4fb387a6ad525ba177784f4",
       "archive": "sources/a84219a4e0c294d202f5ae56cbbaa9ef2bfc8d7aa4fb387a6ad525ba177784f4.py"
@@ -1447,11 +1412,6 @@
       "archive": "sources/dbb1a70d4b76bf044522afffcfc9221437849ad08c134463e71eb14297bb8575.py"
     },
     {
-      "original_path": "outputs/analysis/20261020_annotation_governance/code/src/ego_detection/egoobjects_data.py",
-      "sha256": "3433b3ae4b5fc78547ca9522664bc7d51722ee51e1f881f2f1fca95a0a4e7129",
-      "archive": "sources/3433b3ae4b5fc78547ca9522664bc7d51722ee51e1f881f2f1fca95a0a4e7129.py"
-    },
-    {
       "original_path": "outputs/analysis/20261020_annotation_governance/code/src/ego_detection/ensemble.py",
       "sha256": "ac853f71d23c8fcbc540d2f1674428c368506a1f808e796ddb85b733c4a9e46a",
       "archive": "sources/ac853f71d23c8fcbc540d2f1674428c368506a1f808e796ddb85b733c4a9e46a.py"
@@ -1460,11 +1420,6 @@
       "original_path": "outputs/analysis/20261020_annotation_governance/code/src/ego_detection/experiment.py",
       "sha256": "9285aba7064e417820cc84cc060b23675d8bfc4acc2347dff0ee3da05493d3fb",
       "archive": "sources/9285aba7064e417820cc84cc060b23675d8bfc4acc2347dff0ee3da05493d3fb.py"
-    },
-    {
-      "original_path": "outputs/analysis/20261020_annotation_governance/code/src/ego_detection/federated_yolo.py",
-      "sha256": "b7b796d6a4857e3bd515af1ffe6f42b5e426abb1dbdb82a2223702629692bece",
-      "archive": "sources/b7b796d6a4857e3bd515af1ffe6f42b5e426abb1dbdb82a2223702629692bece.py"
     },
     {
       "original_path": "outputs/analysis/20261020_annotation_governance/code/src/ego_detection/image_preprocessing.py",
@@ -1497,34 +1452,14 @@
       "archive": "sources/e45314a048d353f96b40236b3f974891e97e1085e51c7809b17645b78452c596.py"
     },
     {
-      "original_path": "outputs/analysis/20261020_annotation_governance/code/src/ego_detection/yolo26.py",
-      "sha256": "058bb29c2ff7cbb10ec3ae5619e8c6457421b6734653b760b7d7160ef13c4292",
-      "archive": "sources/058bb29c2ff7cbb10ec3ae5619e8c6457421b6734653b760b7d7160ef13c4292.py"
-    },
-    {
       "original_path": "outputs/analysis/20261020_annotation_governance/code/src/ego_detection/yolo26_data.py",
       "sha256": "3b62241919dc645a3dbb64cd6457971de86eb4b66dc8ebfcedee9fb4b38181fc",
       "archive": "sources/3b62241919dc645a3dbb64cd6457971de86eb4b66dc8ebfcedee9fb4b38181fc.py"
     },
     {
-      "original_path": "outputs/analysis/20261020_annotation_governance/tools/scripts/govern_course_annotations.py",
-      "sha256": "206bb1ef63bc8781e64e40255ee3d8caf0730eb21ea6a96231f3c0ef20855a52",
-      "archive": "sources/206bb1ef63bc8781e64e40255ee3d8caf0730eb21ea6a96231f3c0ef20855a52.py"
-    },
-    {
       "original_path": "outputs/analysis/20261020_annotation_governance/tools/src/ego_detection/__init__.py",
       "sha256": "293ad9ef9182f96d07bd6cc309b1280e2bf5e9b6707b4102317155c04e4b55ab",
       "archive": "sources/293ad9ef9182f96d07bd6cc309b1280e2bf5e9b6707b4102317155c04e4b55ab.py"
-    },
-    {
-      "original_path": "outputs/analysis/20261020_annotation_governance/tools/src/ego_detection/__main__.py",
-      "sha256": "a8d58ee200d4fd4cc977ce83a19074dc1541381292851acc4203fdafa669ee5e",
-      "archive": "sources/a8d58ee200d4fd4cc977ce83a19074dc1541381292851acc4203fdafa669ee5e.py"
-    },
-    {
-      "original_path": "outputs/analysis/20261020_annotation_governance/tools/src/ego_detection/annotation_governance.py",
-      "sha256": "5c8a3000af43b420afdaa2bbaddb589f07a2a7b712a3ee20be6b29371444f1e0",
-      "archive": "sources/5c8a3000af43b420afdaa2bbaddb589f07a2a7b712a3ee20be6b29371444f1e0.py"
     },
     {
       "original_path": "outputs/analysis/20261020_annotation_governance/tools/src/ego_detection/data.py",
@@ -1537,11 +1472,6 @@
       "archive": "sources/dbb1a70d4b76bf044522afffcfc9221437849ad08c134463e71eb14297bb8575.py"
     },
     {
-      "original_path": "outputs/analysis/20261020_annotation_governance/tools/src/ego_detection/egoobjects_data.py",
-      "sha256": "3433b3ae4b5fc78547ca9522664bc7d51722ee51e1f881f2f1fca95a0a4e7129",
-      "archive": "sources/3433b3ae4b5fc78547ca9522664bc7d51722ee51e1f881f2f1fca95a0a4e7129.py"
-    },
-    {
       "original_path": "outputs/analysis/20261020_annotation_governance/tools/src/ego_detection/ensemble.py",
       "sha256": "ac853f71d23c8fcbc540d2f1674428c368506a1f808e796ddb85b733c4a9e46a",
       "archive": "sources/ac853f71d23c8fcbc540d2f1674428c368506a1f808e796ddb85b733c4a9e46a.py"
@@ -1550,11 +1480,6 @@
       "original_path": "outputs/analysis/20261020_annotation_governance/tools/src/ego_detection/experiment.py",
       "sha256": "9285aba7064e417820cc84cc060b23675d8bfc4acc2347dff0ee3da05493d3fb",
       "archive": "sources/9285aba7064e417820cc84cc060b23675d8bfc4acc2347dff0ee3da05493d3fb.py"
-    },
-    {
-      "original_path": "outputs/analysis/20261020_annotation_governance/tools/src/ego_detection/federated_yolo.py",
-      "sha256": "b7b796d6a4857e3bd515af1ffe6f42b5e426abb1dbdb82a2223702629692bece",
-      "archive": "sources/b7b796d6a4857e3bd515af1ffe6f42b5e426abb1dbdb82a2223702629692bece.py"
     },
     {
       "original_path": "outputs/analysis/20261020_annotation_governance/tools/src/ego_detection/image_preprocessing.py",
@@ -1587,11 +1512,6 @@
       "archive": "sources/e45314a048d353f96b40236b3f974891e97e1085e51c7809b17645b78452c596.py"
     },
     {
-      "original_path": "outputs/analysis/20261020_annotation_governance/tools/src/ego_detection/yolo26.py",
-      "sha256": "0b813d56a95100ecd24fdd36c36abc8a5d5b13a16738b74a026ca4e753386675",
-      "archive": "sources/0b813d56a95100ecd24fdd36c36abc8a5d5b13a16738b74a026ca4e753386675.py"
-    },
-    {
       "original_path": "outputs/analysis/20261020_annotation_governance/tools/src/ego_detection/yolo26_data.py",
       "sha256": "3b62241919dc645a3dbb64cd6457971de86eb4b66dc8ebfcedee9fb4b38181fc",
       "archive": "sources/3b62241919dc645a3dbb64cd6457971de86eb4b66dc8ebfcedee9fb4b38181fc.py"
@@ -1622,16 +1542,6 @@
       "archive": "sources/293ad9ef9182f96d07bd6cc309b1280e2bf5e9b6707b4102317155c04e4b55ab.py"
     },
     {
-      "original_path": "outputs/analysis/20261022_top3_wbf/code/src/ego_detection/__main__.py",
-      "sha256": "a8d58ee200d4fd4cc977ce83a19074dc1541381292851acc4203fdafa669ee5e",
-      "archive": "sources/a8d58ee200d4fd4cc977ce83a19074dc1541381292851acc4203fdafa669ee5e.py"
-    },
-    {
-      "original_path": "outputs/analysis/20261022_top3_wbf/code/src/ego_detection/annotation_governance.py",
-      "sha256": "6cfce6ff611699579eed930faa6f95cf52025836a22755976f6af99f60abeefd",
-      "archive": "sources/6cfce6ff611699579eed930faa6f95cf52025836a22755976f6af99f60abeefd.py"
-    },
-    {
       "original_path": "outputs/analysis/20261022_top3_wbf/code/src/ego_detection/data.py",
       "sha256": "a84219a4e0c294d202f5ae56cbbaa9ef2bfc8d7aa4fb387a6ad525ba177784f4",
       "archive": "sources/a84219a4e0c294d202f5ae56cbbaa9ef2bfc8d7aa4fb387a6ad525ba177784f4.py"
@@ -1642,11 +1552,6 @@
       "archive": "sources/dbb1a70d4b76bf044522afffcfc9221437849ad08c134463e71eb14297bb8575.py"
     },
     {
-      "original_path": "outputs/analysis/20261022_top3_wbf/code/src/ego_detection/egoobjects_data.py",
-      "sha256": "3433b3ae4b5fc78547ca9522664bc7d51722ee51e1f881f2f1fca95a0a4e7129",
-      "archive": "sources/3433b3ae4b5fc78547ca9522664bc7d51722ee51e1f881f2f1fca95a0a4e7129.py"
-    },
-    {
       "original_path": "outputs/analysis/20261022_top3_wbf/code/src/ego_detection/ensemble.py",
       "sha256": "561a64c309d0950f3162d89d5cfbc96ea35bbfc2186a9e3a949cdcaecc444944",
       "archive": "sources/561a64c309d0950f3162d89d5cfbc96ea35bbfc2186a9e3a949cdcaecc444944.py"
@@ -1655,11 +1560,6 @@
       "original_path": "outputs/analysis/20261022_top3_wbf/code/src/ego_detection/experiment.py",
       "sha256": "01636b154999eed9aaf80a633a9d72c8ac362bdfd8a9c02dec1639bd9470fbe4",
       "archive": "sources/01636b154999eed9aaf80a633a9d72c8ac362bdfd8a9c02dec1639bd9470fbe4.py"
-    },
-    {
-      "original_path": "outputs/analysis/20261022_top3_wbf/code/src/ego_detection/federated_yolo.py",
-      "sha256": "b7b796d6a4857e3bd515af1ffe6f42b5e426abb1dbdb82a2223702629692bece",
-      "archive": "sources/b7b796d6a4857e3bd515af1ffe6f42b5e426abb1dbdb82a2223702629692bece.py"
     },
     {
       "original_path": "outputs/analysis/20261022_top3_wbf/code/src/ego_detection/image_preprocessing.py",
@@ -1695,11 +1595,6 @@
       "original_path": "outputs/analysis/20261022_top3_wbf/code/src/ego_detection/submission.py",
       "sha256": "e45314a048d353f96b40236b3f974891e97e1085e51c7809b17645b78452c596",
       "archive": "sources/e45314a048d353f96b40236b3f974891e97e1085e51c7809b17645b78452c596.py"
-    },
-    {
-      "original_path": "outputs/analysis/20261022_top3_wbf/code/src/ego_detection/yolo26.py",
-      "sha256": "c7e5285366c2d8b00d642e50b2f694f142a59696a038a65d2d856aa6888b3ee7",
-      "archive": "sources/c7e5285366c2d8b00d642e50b2f694f142a59696a038a65d2d856aa6888b3ee7.py"
     },
     {
       "original_path": "outputs/analysis/20261022_top3_wbf/code/src/ego_detection/yolo26_data.py",
@@ -1752,16 +1647,6 @@
       "archive": "sources/293ad9ef9182f96d07bd6cc309b1280e2bf5e9b6707b4102317155c04e4b55ab.py"
     },
     {
-      "original_path": "outputs/analysis/20261022_yolo26x_yolo26l_wbf_c65d6eb0_rerun/code/src/ego_detection/__main__.py",
-      "sha256": "a8d58ee200d4fd4cc977ce83a19074dc1541381292851acc4203fdafa669ee5e",
-      "archive": "sources/a8d58ee200d4fd4cc977ce83a19074dc1541381292851acc4203fdafa669ee5e.py"
-    },
-    {
-      "original_path": "outputs/analysis/20261022_yolo26x_yolo26l_wbf_c65d6eb0_rerun/code/src/ego_detection/annotation_governance.py",
-      "sha256": "6cfce6ff611699579eed930faa6f95cf52025836a22755976f6af99f60abeefd",
-      "archive": "sources/6cfce6ff611699579eed930faa6f95cf52025836a22755976f6af99f60abeefd.py"
-    },
-    {
       "original_path": "outputs/analysis/20261022_yolo26x_yolo26l_wbf_c65d6eb0_rerun/code/src/ego_detection/data.py",
       "sha256": "a84219a4e0c294d202f5ae56cbbaa9ef2bfc8d7aa4fb387a6ad525ba177784f4",
       "archive": "sources/a84219a4e0c294d202f5ae56cbbaa9ef2bfc8d7aa4fb387a6ad525ba177784f4.py"
@@ -1772,11 +1657,6 @@
       "archive": "sources/dbb1a70d4b76bf044522afffcfc9221437849ad08c134463e71eb14297bb8575.py"
     },
     {
-      "original_path": "outputs/analysis/20261022_yolo26x_yolo26l_wbf_c65d6eb0_rerun/code/src/ego_detection/egoobjects_data.py",
-      "sha256": "3433b3ae4b5fc78547ca9522664bc7d51722ee51e1f881f2f1fca95a0a4e7129",
-      "archive": "sources/3433b3ae4b5fc78547ca9522664bc7d51722ee51e1f881f2f1fca95a0a4e7129.py"
-    },
-    {
       "original_path": "outputs/analysis/20261022_yolo26x_yolo26l_wbf_c65d6eb0_rerun/code/src/ego_detection/ensemble.py",
       "sha256": "561a64c309d0950f3162d89d5cfbc96ea35bbfc2186a9e3a949cdcaecc444944",
       "archive": "sources/561a64c309d0950f3162d89d5cfbc96ea35bbfc2186a9e3a949cdcaecc444944.py"
@@ -1785,11 +1665,6 @@
       "original_path": "outputs/analysis/20261022_yolo26x_yolo26l_wbf_c65d6eb0_rerun/code/src/ego_detection/experiment.py",
       "sha256": "01636b154999eed9aaf80a633a9d72c8ac362bdfd8a9c02dec1639bd9470fbe4",
       "archive": "sources/01636b154999eed9aaf80a633a9d72c8ac362bdfd8a9c02dec1639bd9470fbe4.py"
-    },
-    {
-      "original_path": "outputs/analysis/20261022_yolo26x_yolo26l_wbf_c65d6eb0_rerun/code/src/ego_detection/federated_yolo.py",
-      "sha256": "b7b796d6a4857e3bd515af1ffe6f42b5e426abb1dbdb82a2223702629692bece",
-      "archive": "sources/b7b796d6a4857e3bd515af1ffe6f42b5e426abb1dbdb82a2223702629692bece.py"
     },
     {
       "original_path": "outputs/analysis/20261022_yolo26x_yolo26l_wbf_c65d6eb0_rerun/code/src/ego_detection/image_preprocessing.py",
@@ -1825,11 +1700,6 @@
       "original_path": "outputs/analysis/20261022_yolo26x_yolo26l_wbf_c65d6eb0_rerun/code/src/ego_detection/submission.py",
       "sha256": "e45314a048d353f96b40236b3f974891e97e1085e51c7809b17645b78452c596",
       "archive": "sources/e45314a048d353f96b40236b3f974891e97e1085e51c7809b17645b78452c596.py"
-    },
-    {
-      "original_path": "outputs/analysis/20261022_yolo26x_yolo26l_wbf_c65d6eb0_rerun/code/src/ego_detection/yolo26.py",
-      "sha256": "c7e5285366c2d8b00d642e50b2f694f142a59696a038a65d2d856aa6888b3ee7",
-      "archive": "sources/c7e5285366c2d8b00d642e50b2f694f142a59696a038a65d2d856aa6888b3ee7.py"
     },
     {
       "original_path": "outputs/analysis/20261022_yolo26x_yolo26l_wbf_c65d6eb0_rerun/code/src/ego_detection/yolo26_data.py",
@@ -1897,16 +1767,6 @@
       "archive": "sources/293ad9ef9182f96d07bd6cc309b1280e2bf5e9b6707b4102317155c04e4b55ab.py"
     },
     {
-      "original_path": "outputs/analysis/20261023_expanded_wbf/code/src/ego_detection/__main__.py",
-      "sha256": "a8d58ee200d4fd4cc977ce83a19074dc1541381292851acc4203fdafa669ee5e",
-      "archive": "sources/a8d58ee200d4fd4cc977ce83a19074dc1541381292851acc4203fdafa669ee5e.py"
-    },
-    {
-      "original_path": "outputs/analysis/20261023_expanded_wbf/code/src/ego_detection/annotation_governance.py",
-      "sha256": "6cfce6ff611699579eed930faa6f95cf52025836a22755976f6af99f60abeefd",
-      "archive": "sources/6cfce6ff611699579eed930faa6f95cf52025836a22755976f6af99f60abeefd.py"
-    },
-    {
       "original_path": "outputs/analysis/20261023_expanded_wbf/code/src/ego_detection/data.py",
       "sha256": "a84219a4e0c294d202f5ae56cbbaa9ef2bfc8d7aa4fb387a6ad525ba177784f4",
       "archive": "sources/a84219a4e0c294d202f5ae56cbbaa9ef2bfc8d7aa4fb387a6ad525ba177784f4.py"
@@ -1917,11 +1777,6 @@
       "archive": "sources/dbb1a70d4b76bf044522afffcfc9221437849ad08c134463e71eb14297bb8575.py"
     },
     {
-      "original_path": "outputs/analysis/20261023_expanded_wbf/code/src/ego_detection/egoobjects_data.py",
-      "sha256": "3433b3ae4b5fc78547ca9522664bc7d51722ee51e1f881f2f1fca95a0a4e7129",
-      "archive": "sources/3433b3ae4b5fc78547ca9522664bc7d51722ee51e1f881f2f1fca95a0a4e7129.py"
-    },
-    {
       "original_path": "outputs/analysis/20261023_expanded_wbf/code/src/ego_detection/ensemble.py",
       "sha256": "561a64c309d0950f3162d89d5cfbc96ea35bbfc2186a9e3a949cdcaecc444944",
       "archive": "sources/561a64c309d0950f3162d89d5cfbc96ea35bbfc2186a9e3a949cdcaecc444944.py"
@@ -1930,11 +1785,6 @@
       "original_path": "outputs/analysis/20261023_expanded_wbf/code/src/ego_detection/experiment.py",
       "sha256": "01636b154999eed9aaf80a633a9d72c8ac362bdfd8a9c02dec1639bd9470fbe4",
       "archive": "sources/01636b154999eed9aaf80a633a9d72c8ac362bdfd8a9c02dec1639bd9470fbe4.py"
-    },
-    {
-      "original_path": "outputs/analysis/20261023_expanded_wbf/code/src/ego_detection/federated_yolo.py",
-      "sha256": "b7b796d6a4857e3bd515af1ffe6f42b5e426abb1dbdb82a2223702629692bece",
-      "archive": "sources/b7b796d6a4857e3bd515af1ffe6f42b5e426abb1dbdb82a2223702629692bece.py"
     },
     {
       "original_path": "outputs/analysis/20261023_expanded_wbf/code/src/ego_detection/image_preprocessing.py",
@@ -1970,11 +1820,6 @@
       "original_path": "outputs/analysis/20261023_expanded_wbf/code/src/ego_detection/submission.py",
       "sha256": "e45314a048d353f96b40236b3f974891e97e1085e51c7809b17645b78452c596",
       "archive": "sources/e45314a048d353f96b40236b3f974891e97e1085e51c7809b17645b78452c596.py"
-    },
-    {
-      "original_path": "outputs/analysis/20261023_expanded_wbf/code/src/ego_detection/yolo26.py",
-      "sha256": "c7e5285366c2d8b00d642e50b2f694f142a59696a038a65d2d856aa6888b3ee7",
-      "archive": "sources/c7e5285366c2d8b00d642e50b2f694f142a59696a038a65d2d856aa6888b3ee7.py"
     },
     {
       "original_path": "outputs/analysis/20261023_expanded_wbf/code/src/ego_detection/yolo26_data.py",
@@ -2057,16 +1902,6 @@
       "archive": "sources/293ad9ef9182f96d07bd6cc309b1280e2bf5e9b6707b4102317155c04e4b55ab.py"
     },
     {
-      "original_path": "outputs/analysis/20261023_strategy_exploration/code/src/ego_detection/__main__.py",
-      "sha256": "a8d58ee200d4fd4cc977ce83a19074dc1541381292851acc4203fdafa669ee5e",
-      "archive": "sources/a8d58ee200d4fd4cc977ce83a19074dc1541381292851acc4203fdafa669ee5e.py"
-    },
-    {
-      "original_path": "outputs/analysis/20261023_strategy_exploration/code/src/ego_detection/annotation_governance.py",
-      "sha256": "6cfce6ff611699579eed930faa6f95cf52025836a22755976f6af99f60abeefd",
-      "archive": "sources/6cfce6ff611699579eed930faa6f95cf52025836a22755976f6af99f60abeefd.py"
-    },
-    {
       "original_path": "outputs/analysis/20261023_strategy_exploration/code/src/ego_detection/data.py",
       "sha256": "a84219a4e0c294d202f5ae56cbbaa9ef2bfc8d7aa4fb387a6ad525ba177784f4",
       "archive": "sources/a84219a4e0c294d202f5ae56cbbaa9ef2bfc8d7aa4fb387a6ad525ba177784f4.py"
@@ -2077,11 +1912,6 @@
       "archive": "sources/dbb1a70d4b76bf044522afffcfc9221437849ad08c134463e71eb14297bb8575.py"
     },
     {
-      "original_path": "outputs/analysis/20261023_strategy_exploration/code/src/ego_detection/egoobjects_data.py",
-      "sha256": "3433b3ae4b5fc78547ca9522664bc7d51722ee51e1f881f2f1fca95a0a4e7129",
-      "archive": "sources/3433b3ae4b5fc78547ca9522664bc7d51722ee51e1f881f2f1fca95a0a4e7129.py"
-    },
-    {
       "original_path": "outputs/analysis/20261023_strategy_exploration/code/src/ego_detection/ensemble.py",
       "sha256": "561a64c309d0950f3162d89d5cfbc96ea35bbfc2186a9e3a949cdcaecc444944",
       "archive": "sources/561a64c309d0950f3162d89d5cfbc96ea35bbfc2186a9e3a949cdcaecc444944.py"
@@ -2090,11 +1920,6 @@
       "original_path": "outputs/analysis/20261023_strategy_exploration/code/src/ego_detection/experiment.py",
       "sha256": "01636b154999eed9aaf80a633a9d72c8ac362bdfd8a9c02dec1639bd9470fbe4",
       "archive": "sources/01636b154999eed9aaf80a633a9d72c8ac362bdfd8a9c02dec1639bd9470fbe4.py"
-    },
-    {
-      "original_path": "outputs/analysis/20261023_strategy_exploration/code/src/ego_detection/federated_yolo.py",
-      "sha256": "b7b796d6a4857e3bd515af1ffe6f42b5e426abb1dbdb82a2223702629692bece",
-      "archive": "sources/b7b796d6a4857e3bd515af1ffe6f42b5e426abb1dbdb82a2223702629692bece.py"
     },
     {
       "original_path": "outputs/analysis/20261023_strategy_exploration/code/src/ego_detection/image_preprocessing.py",
@@ -2130,11 +1955,6 @@
       "original_path": "outputs/analysis/20261023_strategy_exploration/code/src/ego_detection/submission.py",
       "sha256": "e45314a048d353f96b40236b3f974891e97e1085e51c7809b17645b78452c596",
       "archive": "sources/e45314a048d353f96b40236b3f974891e97e1085e51c7809b17645b78452c596.py"
-    },
-    {
-      "original_path": "outputs/analysis/20261023_strategy_exploration/code/src/ego_detection/yolo26.py",
-      "sha256": "c7e5285366c2d8b00d642e50b2f694f142a59696a038a65d2d856aa6888b3ee7",
-      "archive": "sources/c7e5285366c2d8b00d642e50b2f694f142a59696a038a65d2d856aa6888b3ee7.py"
     },
     {
       "original_path": "outputs/analysis/20261023_strategy_exploration/code/src/ego_detection/yolo26_data.py",
@@ -2332,16 +2152,6 @@
       "archive": "sources/293ad9ef9182f96d07bd6cc309b1280e2bf5e9b6707b4102317155c04e4b55ab.py"
     },
     {
-      "original_path": "outputs/analysis/20261024_130509_rfdetr_inference_optimization/code/ego_detection/__main__.py",
-      "sha256": "a8d58ee200d4fd4cc977ce83a19074dc1541381292851acc4203fdafa669ee5e",
-      "archive": "sources/a8d58ee200d4fd4cc977ce83a19074dc1541381292851acc4203fdafa669ee5e.py"
-    },
-    {
-      "original_path": "outputs/analysis/20261024_130509_rfdetr_inference_optimization/code/ego_detection/annotation_governance.py",
-      "sha256": "6cfce6ff611699579eed930faa6f95cf52025836a22755976f6af99f60abeefd",
-      "archive": "sources/6cfce6ff611699579eed930faa6f95cf52025836a22755976f6af99f60abeefd.py"
-    },
-    {
       "original_path": "outputs/analysis/20261024_130509_rfdetr_inference_optimization/code/ego_detection/data.py",
       "sha256": "a84219a4e0c294d202f5ae56cbbaa9ef2bfc8d7aa4fb387a6ad525ba177784f4",
       "archive": "sources/a84219a4e0c294d202f5ae56cbbaa9ef2bfc8d7aa4fb387a6ad525ba177784f4.py"
@@ -2352,11 +2162,6 @@
       "archive": "sources/dbb1a70d4b76bf044522afffcfc9221437849ad08c134463e71eb14297bb8575.py"
     },
     {
-      "original_path": "outputs/analysis/20261024_130509_rfdetr_inference_optimization/code/ego_detection/egoobjects_data.py",
-      "sha256": "3433b3ae4b5fc78547ca9522664bc7d51722ee51e1f881f2f1fca95a0a4e7129",
-      "archive": "sources/3433b3ae4b5fc78547ca9522664bc7d51722ee51e1f881f2f1fca95a0a4e7129.py"
-    },
-    {
       "original_path": "outputs/analysis/20261024_130509_rfdetr_inference_optimization/code/ego_detection/ensemble.py",
       "sha256": "561a64c309d0950f3162d89d5cfbc96ea35bbfc2186a9e3a949cdcaecc444944",
       "archive": "sources/561a64c309d0950f3162d89d5cfbc96ea35bbfc2186a9e3a949cdcaecc444944.py"
@@ -2365,11 +2170,6 @@
       "original_path": "outputs/analysis/20261024_130509_rfdetr_inference_optimization/code/ego_detection/experiment.py",
       "sha256": "01636b154999eed9aaf80a633a9d72c8ac362bdfd8a9c02dec1639bd9470fbe4",
       "archive": "sources/01636b154999eed9aaf80a633a9d72c8ac362bdfd8a9c02dec1639bd9470fbe4.py"
-    },
-    {
-      "original_path": "outputs/analysis/20261024_130509_rfdetr_inference_optimization/code/ego_detection/federated_yolo.py",
-      "sha256": "b7b796d6a4857e3bd515af1ffe6f42b5e426abb1dbdb82a2223702629692bece",
-      "archive": "sources/b7b796d6a4857e3bd515af1ffe6f42b5e426abb1dbdb82a2223702629692bece.py"
     },
     {
       "original_path": "outputs/analysis/20261024_130509_rfdetr_inference_optimization/code/ego_detection/image_preprocessing.py",
@@ -2405,11 +2205,6 @@
       "original_path": "outputs/analysis/20261024_130509_rfdetr_inference_optimization/code/ego_detection/submission.py",
       "sha256": "e45314a048d353f96b40236b3f974891e97e1085e51c7809b17645b78452c596",
       "archive": "sources/e45314a048d353f96b40236b3f974891e97e1085e51c7809b17645b78452c596.py"
-    },
-    {
-      "original_path": "outputs/analysis/20261024_130509_rfdetr_inference_optimization/code/ego_detection/yolo26.py",
-      "sha256": "c7e5285366c2d8b00d642e50b2f694f142a59696a038a65d2d856aa6888b3ee7",
-      "archive": "sources/c7e5285366c2d8b00d642e50b2f694f142a59696a038a65d2d856aa6888b3ee7.py"
     },
     {
       "original_path": "outputs/analysis/20261024_130509_rfdetr_inference_optimization/code/ego_detection/yolo26_data.py",
@@ -2467,16 +2262,6 @@
       "archive": "sources/293ad9ef9182f96d07bd6cc309b1280e2bf5e9b6707b4102317155c04e4b55ab.py"
     },
     {
-      "original_path": "outputs/analysis/four_seed_wbf_20261022/snapshot/src/ego_detection/__main__.py",
-      "sha256": "a8d58ee200d4fd4cc977ce83a19074dc1541381292851acc4203fdafa669ee5e",
-      "archive": "sources/a8d58ee200d4fd4cc977ce83a19074dc1541381292851acc4203fdafa669ee5e.py"
-    },
-    {
-      "original_path": "outputs/analysis/four_seed_wbf_20261022/snapshot/src/ego_detection/annotation_governance.py",
-      "sha256": "6cfce6ff611699579eed930faa6f95cf52025836a22755976f6af99f60abeefd",
-      "archive": "sources/6cfce6ff611699579eed930faa6f95cf52025836a22755976f6af99f60abeefd.py"
-    },
-    {
       "original_path": "outputs/analysis/four_seed_wbf_20261022/snapshot/src/ego_detection/data.py",
       "sha256": "a84219a4e0c294d202f5ae56cbbaa9ef2bfc8d7aa4fb387a6ad525ba177784f4",
       "archive": "sources/a84219a4e0c294d202f5ae56cbbaa9ef2bfc8d7aa4fb387a6ad525ba177784f4.py"
@@ -2487,11 +2272,6 @@
       "archive": "sources/dbb1a70d4b76bf044522afffcfc9221437849ad08c134463e71eb14297bb8575.py"
     },
     {
-      "original_path": "outputs/analysis/four_seed_wbf_20261022/snapshot/src/ego_detection/egoobjects_data.py",
-      "sha256": "3433b3ae4b5fc78547ca9522664bc7d51722ee51e1f881f2f1fca95a0a4e7129",
-      "archive": "sources/3433b3ae4b5fc78547ca9522664bc7d51722ee51e1f881f2f1fca95a0a4e7129.py"
-    },
-    {
       "original_path": "outputs/analysis/four_seed_wbf_20261022/snapshot/src/ego_detection/ensemble.py",
       "sha256": "561a64c309d0950f3162d89d5cfbc96ea35bbfc2186a9e3a949cdcaecc444944",
       "archive": "sources/561a64c309d0950f3162d89d5cfbc96ea35bbfc2186a9e3a949cdcaecc444944.py"
@@ -2500,11 +2280,6 @@
       "original_path": "outputs/analysis/four_seed_wbf_20261022/snapshot/src/ego_detection/experiment.py",
       "sha256": "01636b154999eed9aaf80a633a9d72c8ac362bdfd8a9c02dec1639bd9470fbe4",
       "archive": "sources/01636b154999eed9aaf80a633a9d72c8ac362bdfd8a9c02dec1639bd9470fbe4.py"
-    },
-    {
-      "original_path": "outputs/analysis/four_seed_wbf_20261022/snapshot/src/ego_detection/federated_yolo.py",
-      "sha256": "b7b796d6a4857e3bd515af1ffe6f42b5e426abb1dbdb82a2223702629692bece",
-      "archive": "sources/b7b796d6a4857e3bd515af1ffe6f42b5e426abb1dbdb82a2223702629692bece.py"
     },
     {
       "original_path": "outputs/analysis/four_seed_wbf_20261022/snapshot/src/ego_detection/image_preprocessing.py",
@@ -2542,19 +2317,9 @@
       "archive": "sources/e45314a048d353f96b40236b3f974891e97e1085e51c7809b17645b78452c596.py"
     },
     {
-      "original_path": "outputs/analysis/four_seed_wbf_20261022/snapshot/src/ego_detection/yolo26.py",
-      "sha256": "c7e5285366c2d8b00d642e50b2f694f142a59696a038a65d2d856aa6888b3ee7",
-      "archive": "sources/c7e5285366c2d8b00d642e50b2f694f142a59696a038a65d2d856aa6888b3ee7.py"
-    },
-    {
       "original_path": "outputs/analysis/four_seed_wbf_20261022/snapshot/src/ego_detection/yolo26_data.py",
       "sha256": "3b62241919dc645a3dbb64cd6457971de86eb4b66dc8ebfcedee9fb4b38181fc",
       "archive": "sources/3b62241919dc645a3dbb64cd6457971de86eb4b66dc8ebfcedee9fb4b38181fc.py"
-    },
-    {
-      "original_path": "outputs/config_checks/deformable_detr_80e_960/test_stage1.before.py",
-      "sha256": "e95dfe926c2c3ef36dda127737a7cb88683f5d39bddf44a3696168c6c0fb6223",
-      "archive": "sources/e95dfe926c2c3ef36dda127737a7cb88683f5d39bddf44a3696168c6c0fb6223.py"
     },
     {
       "original_path": "outputs/config_checks/deformable_detr_80e_960/cuda_prepared_run/config.py",

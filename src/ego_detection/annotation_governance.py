@@ -36,7 +36,7 @@ def label_digest(data_root: Path) -> str:
     return digest.hexdigest()
 
 
-def audit_annotations(data_root: Path, raw_train: Path | None = None) -> dict:
+def audit_annotations(data_root: Path) -> dict:
     """Return candidates, never infer annotation correctness from geometry alone."""
     result = {"fingerprints": dataset_fingerprint(data_root), "source_labels_digest": label_digest(data_root),
               "splits": {}, "issues": []}
@@ -122,33 +122,6 @@ def audit_annotations(data_root: Path, raw_train: Path | None = None) -> dict:
                     "category_id": annotation["category_id"], "annotation_id": annotation["id"],
                     "bbox": annotation["bbox"], "instance_id": instance,
                     "type": "instance_category_inconsistency", "priority": 1.0})
-    if raw_train is not None:
-        original = load_coco(raw_train)
-        lookup = {a["id"]: a for a in original["annotations"]}
-        image_lookup = {i["id"]: i for i in original["images"]}
-        comparison = Counter()
-        examples = []
-        for split in ("train", "val"):
-            course = load_coco(data_root / f"{split}.json")
-            for image in course["images"]:
-                source_image = image_lookup.get(image["id"])
-                keys = ("width", "height", "group_id", "video_id", "frame_id", "neg_category_ids")
-                comparison["images_matched" if source_image and all(image.get(k)==source_image.get(k) for k in keys)
-                           else "images_different"] += 1
-            for annotation in course["annotations"]:
-                source = lookup.get(annotation["id"])
-                if source is None:
-                    comparison["missing_annotation_id"] += 1
-                    continue
-                differences = [key for key in ("image_id", "bbox", "area", "instance_id")
-                               if annotation.get(key) != source.get(key)]
-                if annotation["_category_id"] != source.get("_category_id", source.get("category_id")):
-                    differences.append("original_category")
-                comparison["matched" if not differences else "different"] += 1
-                if differences and len(examples) < 30:
-                    examples.append({"split": split, "annotation_id": annotation["id"], "differences": differences})
-        result["raw_source_correspondence"] = {"source": str(raw_train),
-            "sha256": hashlib.sha256(raw_train.read_bytes()).hexdigest(), "counts": dict(comparison), "examples": examples}
     train, val = [load_coco(data_root / f"{s}.json") for s in ("train", "val")]
     result["split_overlap"] = {
         "image_ids": len({i["id"] for i in train["images"]} & {i["id"] for i in val["images"]}),
