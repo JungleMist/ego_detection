@@ -1,0 +1,1091 @@
+auto_scale_lr = dict(base_batch_size=32, enable=False)
+backend_args = None
+class_head_path = 'model.bbox_head.num_classes'
+custom_hooks = [
+    dict(
+        num_last_epochs=5,
+        switch_pipeline=[
+            dict(backend_args=None, type='LoadImageFromFile'),
+            dict(type='LoadAnnotations', with_bbox=True),
+            dict(keep_ratio=True, scale=(
+                960,
+                960,
+            ), type='Resize'),
+            dict(
+                pad_val=dict(img=(
+                    114,
+                    114,
+                    114,
+                )),
+                size=(
+                    960,
+                    960,
+                ),
+                type='Pad'),
+            dict(
+                border_val=(
+                    114,
+                    114,
+                    114,
+                ),
+                max_rotate_degree=5.0,
+                max_shear_degree=2.0,
+                max_translate_ratio=0.1,
+                output_size=(
+                    960,
+                    960,
+                ),
+                scaling_ratio_range=(
+                    0.5,
+                    1.5,
+                ),
+                type='YOLO26RandomAffine'),
+            dict(hgain=0.015, sgain=0.7, type='YOLO26HSVRandomAug', vgain=0.4),
+            dict(direction='horizontal', prob=0.5, type='RandomFlip'),
+            dict(
+                cutout_shape=[
+                    (
+                        48,
+                        48,
+                    ),
+                    (
+                        72,
+                        72,
+                    ),
+                    (
+                        96,
+                        96,
+                    ),
+                ],
+                fill_in=(
+                    114,
+                    114,
+                    114,
+                ),
+                n_holes=(
+                    0,
+                    1,
+                ),
+                type='CutOut'),
+            dict(
+                keep_empty=False,
+                min_gt_bbox_wh=(
+                    2,
+                    2,
+                ),
+                type='FilterAnnotations'),
+            dict(type='PackDetInputs'),
+        ],
+        type='CloseMosaicHook'),
+]
+custom_imports = dict(
+    allow_failed_imports=False,
+    imports=[
+        'ego_detection.mm_augmentation',
+        'ego_detection.mm_optim',
+    ])
+data_root = '../data/'
+dataset_type = 'CocoDataset'
+default_hooks = dict(
+    checkpoint=dict(
+        interval=1,
+        max_keep_ckpts=3,
+        rule='greater',
+        save_best='coco/bbox_mAP',
+        save_last=True,
+        type='CheckpointHook'),
+    logger=dict(interval=50, type='LoggerHook'),
+    param_scheduler=dict(type='ParamSchedulerHook'),
+    sampler_seed=dict(type='DistSamplerSeedHook'),
+    timer=dict(type='IterTimerHook'),
+    visualization=dict(type='DetVisualizationHook'))
+default_scope = 'mmdet'
+effective_batch_size = 64
+env_cfg = dict(
+    cudnn_benchmark=False,
+    dist_cfg=dict(backend='nccl'),
+    mp_cfg=dict(mp_start_method='fork', opencv_num_threads=0))
+experiment_img_scale = (
+    960,
+    960,
+)
+experiment_load_pipeline = [
+    dict(backend_args=None, type='LoadImageFromFile'),
+    dict(type='LoadAnnotations', with_bbox=True),
+    dict(keep_ratio=True, scale=(
+        960,
+        960,
+    ), type='Resize'),
+    dict(pad_val=dict(img=(
+        114,
+        114,
+        114,
+    )), size=(
+        960,
+        960,
+    ), type='Pad'),
+]
+experiment_single_image_pipeline = [
+    dict(
+        border_val=(
+            114,
+            114,
+            114,
+        ),
+        max_rotate_degree=5.0,
+        max_shear_degree=2.0,
+        max_translate_ratio=0.1,
+        output_size=(
+            960,
+            960,
+        ),
+        scaling_ratio_range=(
+            0.5,
+            1.5,
+        ),
+        type='YOLO26RandomAffine'),
+    dict(hgain=0.015, sgain=0.7, type='YOLO26HSVRandomAug', vgain=0.4),
+    dict(direction='horizontal', prob=0.5, type='RandomFlip'),
+    dict(
+        cutout_shape=[
+            (
+                48,
+                48,
+            ),
+            (
+                72,
+                72,
+            ),
+            (
+                96,
+                96,
+            ),
+        ],
+        fill_in=(
+            114,
+            114,
+            114,
+        ),
+        n_holes=(
+            0,
+            1,
+        ),
+        type='CutOut'),
+    dict(keep_empty=False, min_gt_bbox_wh=(
+        2,
+        2,
+    ), type='FilterAnnotations'),
+    dict(type='PackDetInputs'),
+]
+final_train_pipeline = [
+    dict(backend_args=None, type='LoadImageFromFile'),
+    dict(type='LoadAnnotations', with_bbox=True),
+    dict(keep_ratio=True, scale=(
+        960,
+        960,
+    ), type='Resize'),
+    dict(pad_val=dict(img=(
+        114,
+        114,
+        114,
+    )), size=(
+        960,
+        960,
+    ), type='Pad'),
+    dict(
+        border_val=(
+            114,
+            114,
+            114,
+        ),
+        max_rotate_degree=5.0,
+        max_shear_degree=2.0,
+        max_translate_ratio=0.1,
+        output_size=(
+            960,
+            960,
+        ),
+        scaling_ratio_range=(
+            0.5,
+            1.5,
+        ),
+        type='YOLO26RandomAffine'),
+    dict(hgain=0.015, sgain=0.7, type='YOLO26HSVRandomAug', vgain=0.4),
+    dict(direction='horizontal', prob=0.5, type='RandomFlip'),
+    dict(
+        cutout_shape=[
+            (
+                48,
+                48,
+            ),
+            (
+                72,
+                72,
+            ),
+            (
+                96,
+                96,
+            ),
+        ],
+        fill_in=(
+            114,
+            114,
+            114,
+        ),
+        n_holes=(
+            0,
+            1,
+        ),
+        type='CutOut'),
+    dict(keep_empty=False, min_gt_bbox_wh=(
+        2,
+        2,
+    ), type='FilterAnnotations'),
+    dict(type='PackDetInputs'),
+]
+load_from = None
+log_level = 'INFO'
+log_processor = dict(by_epoch=True, type='LogProcessor', window_size=50)
+max_epochs = 80
+metainfo = dict(
+    classes=[
+        'pillow',
+        'box',
+        'book',
+        'bottle',
+        'chair',
+        'mug',
+        'door',
+        'shelf',
+        'plate',
+        'sofa',
+    ],
+    palette=[
+        (
+            220,
+            20,
+            60,
+        ),
+        (
+            119,
+            11,
+            32,
+        ),
+        (
+            0,
+            0,
+            142,
+        ),
+        (
+            0,
+            0,
+            230,
+        ),
+        (
+            106,
+            0,
+            228,
+        ),
+        (
+            0,
+            60,
+            100,
+        ),
+        (
+            0,
+            80,
+            100,
+        ),
+        (
+            0,
+            0,
+            70,
+        ),
+        (
+            0,
+            0,
+            192,
+        ),
+        (
+            250,
+            170,
+            30,
+        ),
+    ])
+model = dict(
+    as_two_stage=False,
+    backbone=dict(
+        depth=50,
+        frozen_stages=1,
+        init_cfg=dict(checkpoint='torchvision://resnet50', type='Pretrained'),
+        norm_cfg=dict(requires_grad=False, type='BN'),
+        norm_eval=True,
+        num_stages=4,
+        out_indices=(
+            1,
+            2,
+            3,
+        ),
+        style='pytorch',
+        type='ResNet'),
+    bbox_head=dict(
+        loss_bbox=dict(loss_weight=5.0, type='L1Loss'),
+        loss_cls=dict(
+            alpha=0.25,
+            gamma=2.0,
+            loss_weight=2.0,
+            type='FocalLoss',
+            use_sigmoid=True),
+        loss_iou=dict(loss_weight=2.0, type='GIoULoss'),
+        num_classes=10,
+        sync_cls_avg_factor=True,
+        type='DeformableDETRHead'),
+    data_preprocessor=dict(
+        bgr_to_rgb=True,
+        mean=[
+            123.675,
+            116.28,
+            103.53,
+        ],
+        pad_size_divisor=1,
+        std=[
+            58.395,
+            57.12,
+            57.375,
+        ],
+        type='DetDataPreprocessor'),
+    decoder=dict(
+        layer_cfg=dict(
+            cross_attn_cfg=dict(batch_first=True, embed_dims=256),
+            ffn_cfg=dict(
+                embed_dims=256, feedforward_channels=1024, ffn_drop=0.1),
+            self_attn_cfg=dict(
+                batch_first=True, dropout=0.1, embed_dims=256, num_heads=8)),
+        num_layers=6,
+        post_norm_cfg=None,
+        return_intermediate=True),
+    encoder=dict(
+        layer_cfg=dict(
+            ffn_cfg=dict(
+                embed_dims=256, feedforward_channels=1024, ffn_drop=0.1),
+            self_attn_cfg=dict(batch_first=True, embed_dims=256)),
+        num_layers=6),
+    neck=dict(
+        act_cfg=None,
+        in_channels=[
+            512,
+            1024,
+            2048,
+        ],
+        kernel_size=1,
+        norm_cfg=dict(num_groups=32, type='GN'),
+        num_outs=4,
+        out_channels=256,
+        type='ChannelMapper'),
+    num_feature_levels=4,
+    num_queries=300,
+    positional_encoding=dict(normalize=True, num_feats=128, offset=-0.5),
+    test_cfg=dict(max_per_img=100),
+    train_cfg=dict(
+        assigner=dict(
+            match_costs=[
+                dict(type='FocalLossCost', weight=2.0),
+                dict(box_format='xywh', type='BBoxL1Cost', weight=5.0),
+                dict(iou_mode='giou', type='IoUCost', weight=2.0),
+            ],
+            type='HungarianAssigner')),
+    type='DeformableDETR',
+    with_box_refine=False)
+optim_wrapper = dict(
+    accumulative_counts=2,
+    clip_grad=dict(max_norm=0.1, norm_type=2),
+    optimizer=dict(
+        lr=0.01,
+        momentum=0.9,
+        muon=0.2,
+        nesterov=True,
+        sgd=1.0,
+        type='MMDetectionMuSGD',
+        weight_decay=0.0001),
+    paramwise_cfg=dict(
+        custom_keys=dict(
+            backbone=dict(lr_mult=0.1),
+            reference_points=dict(lr_mult=0.1),
+            sampling_offsets=dict(lr_mult=0.1))),
+    type='OptimWrapper')
+param_scheduler = [
+    dict(
+        begin=0,
+        by_epoch=True,
+        end=80,
+        gamma=0.1,
+        milestones=[
+            64,
+        ],
+        type='MultiStepLR'),
+]
+randomness = dict(deterministic=True, diff_rank_seed=False, seed=3407)
+resolved_auto_scale_lr = dict(
+    base_batch_size=32, effective_batch_size=64, factor=2.0)
+resume = False
+test_cfg = dict(type='TestLoop')
+test_dataloader = dict(
+    batch_size=1,
+    dataset=dict(
+        ann_file='test.json',
+        data_prefix=dict(img='images/'),
+        data_root='/home/sujunhang/ego_detection/resource/data/',
+        metainfo=dict(
+            classes=(
+                'pillow',
+                'box',
+                'book',
+                'bottle',
+                'chair',
+                'mug',
+                'door',
+                'shelf',
+                'plate',
+                'sofa',
+            ),
+            palette=[
+                (
+                    220,
+                    20,
+                    60,
+                ),
+                (
+                    119,
+                    11,
+                    32,
+                ),
+                (
+                    0,
+                    0,
+                    142,
+                ),
+                (
+                    0,
+                    0,
+                    230,
+                ),
+                (
+                    106,
+                    0,
+                    228,
+                ),
+                (
+                    0,
+                    60,
+                    100,
+                ),
+                (
+                    0,
+                    80,
+                    100,
+                ),
+                (
+                    0,
+                    0,
+                    70,
+                ),
+                (
+                    0,
+                    0,
+                    192,
+                ),
+                (
+                    250,
+                    170,
+                    30,
+                ),
+            ]),
+        pipeline=[
+            dict(backend_args=None, type='LoadImageFromFile'),
+            dict(keep_ratio=True, scale=(
+                960,
+                960,
+            ), type='Resize'),
+            dict(
+                pad_val=dict(img=(
+                    114,
+                    114,
+                    114,
+                )),
+                size=(
+                    960,
+                    960,
+                ),
+                type='Pad'),
+            dict(
+                meta_keys=(
+                    'img_id',
+                    'img_path',
+                    'ori_shape',
+                    'img_shape',
+                    'scale_factor',
+                ),
+                type='PackDetInputs'),
+        ],
+        test_mode=True,
+        type='CocoDataset'),
+    drop_last=False,
+    num_workers=2,
+    persistent_workers=True,
+    sampler=dict(shuffle=False, type='DefaultSampler'))
+test_evaluator = dict(
+    ann_file='/home/sujunhang/ego_detection/resource/data/test.json',
+    format_only=True,
+    metric='bbox',
+    outfile_prefix=
+    '/home/sujunhang/ego_detection/outputs/verification/fixed80_optimizer_comparison/deformable_detr_prepared/predictions/test',
+    type='CocoMetric')
+test_pipeline = [
+    dict(backend_args=None, type='LoadImageFromFile'),
+    dict(keep_ratio=True, scale=(
+        960,
+        960,
+    ), type='Resize'),
+    dict(pad_val=dict(img=(
+        114,
+        114,
+        114,
+    )), size=(
+        960,
+        960,
+    ), type='Pad'),
+    dict(
+        meta_keys=(
+            'img_id',
+            'img_path',
+            'ori_shape',
+            'img_shape',
+            'scale_factor',
+        ),
+        type='PackDetInputs'),
+]
+train_cfg = dict(max_epochs=80, type='EpochBasedTrainLoop', val_interval=1)
+train_dataloader = dict(
+    batch_sampler=dict(type='AspectRatioBatchSampler'),
+    batch_size=4,
+    dataset=dict(
+        ann_file=
+        '/home/sujunhang/ego_detection/outputs/verification/fixed80_optimizer_comparison/deformable_detr_prepared/derived_data/train.json',
+        backend_args=None,
+        data_prefix=dict(img='images/'),
+        data_root='/home/sujunhang/ego_detection/resource/data/',
+        filter_cfg=dict(filter_empty_gt=False, min_size=32),
+        metainfo=dict(
+            classes=(
+                'pillow',
+                'box',
+                'book',
+                'bottle',
+                'chair',
+                'mug',
+                'door',
+                'shelf',
+                'plate',
+                'sofa',
+            ),
+            palette=[
+                (
+                    220,
+                    20,
+                    60,
+                ),
+                (
+                    119,
+                    11,
+                    32,
+                ),
+                (
+                    0,
+                    0,
+                    142,
+                ),
+                (
+                    0,
+                    0,
+                    230,
+                ),
+                (
+                    106,
+                    0,
+                    228,
+                ),
+                (
+                    0,
+                    60,
+                    100,
+                ),
+                (
+                    0,
+                    80,
+                    100,
+                ),
+                (
+                    0,
+                    0,
+                    70,
+                ),
+                (
+                    0,
+                    0,
+                    192,
+                ),
+                (
+                    250,
+                    170,
+                    30,
+                ),
+            ]),
+        pipeline=[
+            dict(backend_args=None, type='LoadImageFromFile'),
+            dict(type='LoadAnnotations', with_bbox=True),
+            dict(keep_ratio=True, scale=(
+                960,
+                960,
+            ), type='Resize'),
+            dict(
+                pad_val=dict(img=(
+                    114,
+                    114,
+                    114,
+                )),
+                size=(
+                    960,
+                    960,
+                ),
+                type='Pad'),
+            dict(
+                img_scale=(
+                    960,
+                    960,
+                ),
+                max_cached_images=20,
+                pad_val=114.0,
+                prob=1.0,
+                random_pop=True,
+                type='CachedMosaic'),
+            dict(
+                border_val=(
+                    114,
+                    114,
+                    114,
+                ),
+                max_rotate_degree=5.0,
+                max_shear_degree=2.0,
+                max_translate_ratio=0.1,
+                output_size=(
+                    960,
+                    960,
+                ),
+                scaling_ratio_range=(
+                    0.5,
+                    1.5,
+                ),
+                type='YOLO26RandomAffine'),
+            dict(hgain=0.015, sgain=0.7, type='YOLO26HSVRandomAug', vgain=0.4),
+            dict(direction='horizontal', prob=0.5, type='RandomFlip'),
+            dict(
+                cutout_shape=[
+                    (
+                        48,
+                        48,
+                    ),
+                    (
+                        72,
+                        72,
+                    ),
+                    (
+                        96,
+                        96,
+                    ),
+                ],
+                fill_in=(
+                    114,
+                    114,
+                    114,
+                ),
+                n_holes=(
+                    0,
+                    1,
+                ),
+                type='CutOut'),
+            dict(
+                keep_empty=False,
+                min_gt_bbox_wh=(
+                    2,
+                    2,
+                ),
+                type='FilterAnnotations'),
+            dict(type='PackDetInputs'),
+        ],
+        type='CocoDataset'),
+    num_workers=2,
+    persistent_workers=True,
+    sampler=dict(shuffle=True, type='DefaultSampler'))
+train_pipeline = [
+    dict(backend_args=None, type='LoadImageFromFile'),
+    dict(type='LoadAnnotations', with_bbox=True),
+    dict(keep_ratio=True, scale=(
+        960,
+        960,
+    ), type='Resize'),
+    dict(pad_val=dict(img=(
+        114,
+        114,
+        114,
+    )), size=(
+        960,
+        960,
+    ), type='Pad'),
+    dict(
+        img_scale=(
+            960,
+            960,
+        ),
+        max_cached_images=20,
+        pad_val=114.0,
+        prob=1.0,
+        random_pop=True,
+        type='CachedMosaic'),
+    dict(
+        border_val=(
+            114,
+            114,
+            114,
+        ),
+        max_rotate_degree=5.0,
+        max_shear_degree=2.0,
+        max_translate_ratio=0.1,
+        output_size=(
+            960,
+            960,
+        ),
+        scaling_ratio_range=(
+            0.5,
+            1.5,
+        ),
+        type='YOLO26RandomAffine'),
+    dict(hgain=0.015, sgain=0.7, type='YOLO26HSVRandomAug', vgain=0.4),
+    dict(direction='horizontal', prob=0.5, type='RandomFlip'),
+    dict(
+        cutout_shape=[
+            (
+                48,
+                48,
+            ),
+            (
+                72,
+                72,
+            ),
+            (
+                96,
+                96,
+            ),
+        ],
+        fill_in=(
+            114,
+            114,
+            114,
+        ),
+        n_holes=(
+            0,
+            1,
+        ),
+        type='CutOut'),
+    dict(keep_empty=False, min_gt_bbox_wh=(
+        2,
+        2,
+    ), type='FilterAnnotations'),
+    dict(type='PackDetInputs'),
+]
+val_cfg = dict(type='ValLoop')
+val_dataloader = dict(
+    batch_size=1,
+    dataset=dict(
+        ann_file='val.json',
+        backend_args=None,
+        data_prefix=dict(img='images/'),
+        data_root='/home/sujunhang/ego_detection/resource/data/',
+        metainfo=dict(
+            classes=(
+                'pillow',
+                'box',
+                'book',
+                'bottle',
+                'chair',
+                'mug',
+                'door',
+                'shelf',
+                'plate',
+                'sofa',
+            ),
+            palette=[
+                (
+                    220,
+                    20,
+                    60,
+                ),
+                (
+                    119,
+                    11,
+                    32,
+                ),
+                (
+                    0,
+                    0,
+                    142,
+                ),
+                (
+                    0,
+                    0,
+                    230,
+                ),
+                (
+                    106,
+                    0,
+                    228,
+                ),
+                (
+                    0,
+                    60,
+                    100,
+                ),
+                (
+                    0,
+                    80,
+                    100,
+                ),
+                (
+                    0,
+                    0,
+                    70,
+                ),
+                (
+                    0,
+                    0,
+                    192,
+                ),
+                (
+                    250,
+                    170,
+                    30,
+                ),
+            ]),
+        pipeline=[
+            dict(backend_args=None, type='LoadImageFromFile'),
+            dict(type='LoadAnnotations', with_bbox=True),
+            dict(keep_ratio=True, scale=(
+                960,
+                960,
+            ), type='Resize'),
+            dict(
+                pad_val=dict(img=(
+                    114,
+                    114,
+                    114,
+                )),
+                size=(
+                    960,
+                    960,
+                ),
+                type='Pad'),
+            dict(
+                meta_keys=(
+                    'img_id',
+                    'img_path',
+                    'ori_shape',
+                    'img_shape',
+                    'scale_factor',
+                ),
+                type='PackDetInputs'),
+        ],
+        test_mode=True,
+        type='CocoDataset'),
+    drop_last=False,
+    num_workers=2,
+    persistent_workers=True,
+    sampler=dict(shuffle=False, type='DefaultSampler'))
+val_evaluator = dict(
+    ann_file='/home/sujunhang/ego_detection/resource/data/val.json',
+    backend_args=None,
+    format_only=False,
+    metric='bbox',
+    type='CocoMetric')
+val_pipeline = [
+    dict(backend_args=None, type='LoadImageFromFile'),
+    dict(type='LoadAnnotations', with_bbox=True),
+    dict(keep_ratio=True, scale=(
+        960,
+        960,
+    ), type='Resize'),
+    dict(pad_val=dict(img=(
+        114,
+        114,
+        114,
+    )), size=(
+        960,
+        960,
+    ), type='Pad'),
+    dict(
+        meta_keys=(
+            'img_id',
+            'img_path',
+            'ori_shape',
+            'img_shape',
+            'scale_factor',
+        ),
+        type='PackDetInputs'),
+]
+vis_backends = [
+    dict(type='LocalVisBackend'),
+]
+visualizer = dict(
+    name='visualizer',
+    type='DetLocalVisualizer',
+    vis_backends=[
+        dict(type='LocalVisBackend'),
+    ])
+work_dir = '/home/sujunhang/ego_detection/outputs/verification/fixed80_optimizer_comparison/deformable_detr_prepared'
+yolo26_final_train_pipeline = [
+    dict(backend_args=None, type='LoadImageFromFile'),
+    dict(type='LoadAnnotations', with_bbox=True),
+    dict(keep_ratio=True, scale=(
+        640,
+        640,
+    ), type='Resize'),
+    dict(pad_val=dict(img=(
+        114,
+        114,
+        114,
+    )), size=(
+        640,
+        640,
+    ), type='Pad'),
+    dict(
+        border_val=(
+            114,
+            114,
+            114,
+        ),
+        max_rotate_degree=0.0,
+        max_shear_degree=0.0,
+        max_translate_ratio=0.1,
+        output_size=(
+            640,
+            640,
+        ),
+        scaling_ratio_range=(
+            0.5,
+            1.5,
+        ),
+        type='YOLO26RandomAffine'),
+    dict(hgain=0.015, sgain=0.7, type='YOLO26HSVRandomAug', vgain=0.4),
+    dict(direction='horizontal', prob=0.5, type='RandomFlip'),
+    dict(keep_empty=False, min_gt_bbox_wh=(
+        2,
+        2,
+    ), type='FilterAnnotations'),
+    dict(type='PackDetInputs'),
+]
+yolo26_img_scale = (
+    640,
+    640,
+)
+yolo26_load_pipeline = [
+    dict(backend_args=None, type='LoadImageFromFile'),
+    dict(type='LoadAnnotations', with_bbox=True),
+    dict(keep_ratio=True, scale=(
+        640,
+        640,
+    ), type='Resize'),
+    dict(pad_val=dict(img=(
+        114,
+        114,
+        114,
+    )), size=(
+        640,
+        640,
+    ), type='Pad'),
+]
+yolo26_single_image_pipeline = [
+    dict(
+        border_val=(
+            114,
+            114,
+            114,
+        ),
+        max_rotate_degree=0.0,
+        max_shear_degree=0.0,
+        max_translate_ratio=0.1,
+        output_size=(
+            640,
+            640,
+        ),
+        scaling_ratio_range=(
+            0.5,
+            1.5,
+        ),
+        type='YOLO26RandomAffine'),
+    dict(hgain=0.015, sgain=0.7, type='YOLO26HSVRandomAug', vgain=0.4),
+    dict(direction='horizontal', prob=0.5, type='RandomFlip'),
+    dict(keep_empty=False, min_gt_bbox_wh=(
+        2,
+        2,
+    ), type='FilterAnnotations'),
+    dict(type='PackDetInputs'),
+]
+yolo26_train_pipeline = [
+    dict(backend_args=None, type='LoadImageFromFile'),
+    dict(type='LoadAnnotations', with_bbox=True),
+    dict(keep_ratio=True, scale=(
+        640,
+        640,
+    ), type='Resize'),
+    dict(pad_val=dict(img=(
+        114,
+        114,
+        114,
+    )), size=(
+        640,
+        640,
+    ), type='Pad'),
+    dict(
+        img_scale=(
+            640,
+            640,
+        ),
+        max_cached_images=20,
+        pad_val=114.0,
+        prob=1.0,
+        random_pop=True,
+        type='CachedMosaic'),
+    dict(
+        border_val=(
+            114,
+            114,
+            114,
+        ),
+        max_rotate_degree=0.0,
+        max_shear_degree=0.0,
+        max_translate_ratio=0.1,
+        output_size=(
+            640,
+            640,
+        ),
+        scaling_ratio_range=(
+            0.5,
+            1.5,
+        ),
+        type='YOLO26RandomAffine'),
+    dict(hgain=0.015, sgain=0.7, type='YOLO26HSVRandomAug', vgain=0.4),
+    dict(direction='horizontal', prob=0.5, type='RandomFlip'),
+    dict(keep_empty=False, min_gt_bbox_wh=(
+        2,
+        2,
+    ), type='FilterAnnotations'),
+    dict(type='PackDetInputs'),
+]

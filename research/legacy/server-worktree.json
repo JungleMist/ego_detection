@@ -1,0 +1,25 @@
+{
+  "origin": "server-worktree",
+  "files": [
+    {
+      "original_path": "scripts/strategy_exploration.py",
+      "sha256": "dcce42076e38a696c2593da5a5416ea10f9fe8bccbdc4b35daee1354b73b74af",
+      "archive": "sources/dcce42076e38a696c2593da5a5416ea10f9fe8bccbdc4b35daee1354b73b74af.py"
+    },
+    {
+      "original_path": "scripts/run_strategy_exploration.py",
+      "sha256": "1fa7e29aa7cf5677094b2777e11eb39f227bc35dfda4352a8f00b3ba56adf3cf",
+      "archive": "sources/1fa7e29aa7cf5677094b2777e11eb39f227bc35dfda4352a8f00b3ba56adf3cf.py"
+    },
+    {
+      "original_path": "scripts/train_strategy_branch.py",
+      "sha256": "850ce5adf06a6331917369dbc8988a93ec8044fe7056f41f30ccd61cbf6d830e",
+      "archive": "sources/850ce5adf06a6331917369dbc8988a93ec8044fe7056f41f30ccd61cbf6d830e.py"
+    },
+    {
+      "original_path": "tests/test_stage1.py",
+      "sha256": "57c01512333f79f6e145bfa311bca5a72d5f089cc5b663a6d30430c18c4d3005",
+      "archive": "sources/57c01512333f79f6e145bfa311bca5a72d5f089cc5b663a6d30430c18c4d3005.py"
+    }
+  ]
+}

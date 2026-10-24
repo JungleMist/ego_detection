@@ -1,0 +1,2 @@
+# Immutable historical source objects preserve their original bytes and whitespace.
+research/legacy/sources/* whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab
