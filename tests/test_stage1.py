@@ -3211,3 +3211,33 @@ class ArtifactLinkRelocationTests(unittest.TestCase):
             self.assertFalse(os.path.isabs(os.readlink(outputs/'metadata')))
             self.assertEqual((outputs/'relative').resolve(),project_file)
             self.assertEqual(module.relocate_links(outputs,root),[])
+
+
+class RFDETRTestViewReplayTests(unittest.TestCase):
+    def test_test_view_leaf_reads_fresh_prediction_and_reuses_only_its_cache(self):
+        directory = Path(__file__).resolve().parents[1] / 'research/rfdetr_inference'
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            with patch.dict(os.environ, {'EGO_RFDETR_ANALYSIS_DIR': str(root)}):
+                common_spec = importlib.util.spec_from_file_location('common', directory/'common.py')
+                common = importlib.util.module_from_spec(common_spec)
+                common_spec.loader.exec_module(common)
+                with patch.dict(sys.modules, {'common': common}):
+                    search_spec = importlib.util.spec_from_file_location('rfdetr_test_leaf', directory/'search.py')
+                    replay = importlib.util.module_from_spec(search_spec)
+                    search_spec.loader.exec_module(replay)
+            path = root/'artifacts/fresh/example/test/predictions.bbox.json'
+            path.parent.mkdir(parents=True)
+            image_id = 9007199254741017
+            low = dict(image_id=image_id, category_id=0, bbox=[0, 0, 2, 2], score=0.4)
+            high = dict(image_id=image_id, category_id=0, bbox=[3, 0, 2, 2], score=0.9)
+            path.write_text(json.dumps([low, high]))
+            cache = {}
+            with patch.object(replay, 'audit_view') as audit:
+                result = replay.get('@example', 'test', cache)
+                self.assertEqual(result, [high, low])
+                self.assertEqual(result[0]['image_id'], image_id)
+                audit.assert_called_once_with('example', 'test')
+                path.write_text('must not reload an already cached leaf')
+                self.assertEqual(replay.get('@example', 'test', cache), result)
+                audit.assert_called_once()

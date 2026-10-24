@@ -7,7 +7,7 @@ from collections import defaultdict
 from pathlib import Path
 import time
 import numpy as np
-from common import (require, PLAN, ROOT, ART, audit_view, read, write, sha, topk,
+from common import (require, PLAN, ROOT, ART, audit_view, view_dir, read, write, sha, topk,
                     fuse_predictions, validate_prediction_items, evaluate, export_submission)
 import json
 
