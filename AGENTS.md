@@ -2,7 +2,7 @@
 
 ## Project Structure
 
-Application code is in `src/ego_detection/`: `experiment.py` orchestrates training and evaluation; `data.py`, `predictions.py`, and `submission.py` handle validation and output formats. The six basic model configs are in `configs/baseline/`, with shared definitions in `configs/baseline/_base_/`; model variants and sweeps are grouped under `configs/experiments/`. Helpers are in `scripts/`, and tests are in `tests/test_stage1.py`. `resource/` contains supplied course data, MMDetection files, and evaluator; treat these as source material. Keep generated artifacts under ignored `outputs/`. The root uv project targets Linux cu128 training with PyTorch 2.7.1+cu128 and macOS ARM64 development; `environments/cu128/` retains the older independent environment.
+Application code is in `src/ego_detection/`: `experiment.py` orchestrates training and evaluation; `data.py`, `predictions.py`, and `submission.py` handle validation and output formats. The six basic model configs are in `configs/baseline/`, with shared definitions in `configs/baseline/_base_/`; model variants and sweeps are grouped under `configs/experiments/`. Helpers are in `scripts/`, and tests are in `tests/test_stage1.py`. `research/` contains specialized inference studies and immutable historical source archives. `resource/` contains supplied course data, MMDetection files, and evaluator; treat these as source material. Keep generated artifacts under ignored `outputs/`. Environment definitions belong in `environments/`, auxiliary installations in ignored `.venvs/`, and the root CUDA environment in `.venv`. The root uv project targets Linux cu128 training with PyTorch 2.7.1+cu128 and macOS ARM64 development; `environments/cu128/` retains the older independent environment.
 
 ## Build, Test, and Development
 
@@ -28,3 +28,5 @@ Recent commit subjects are concise imperative statements (for example, “Suppor
 ## Configuration and Data Safety
 
 Keep basic model definitions in `configs/baseline/` and experiment variants in `configs/experiments/`; preserve reproducibility metadata. The runner creates a cleaned derived training annotation inside each run; do not edit source annotations to work around validation findings. Only use `TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1` with trusted checkpoints, as the baseline runner does for its MMEngine checkpoint format.
+
+Sync artifacts manually with `scripts/sync_outputs.py`; `.pt*` files are excluded by default. Use `--lightweight --include-external` for configurations, logs, metrics and predictions, including external RF-DETR stores. Preserve local-only runs and conflict backups. Keep archived source bytes and saved run configurations unchanged; optimize the maintained modules instead.

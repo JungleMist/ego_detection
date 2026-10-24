@@ -52,6 +52,8 @@ ego_detection/
 │   ├── AIAA_4220_Project_2_Report_Template.docx
 │   └── overview.html               # Saved Kaggle competition overview
 ├── environments/
+│   ├── analysis*/                  # Frozen Linux/macOS analysis dependencies
+│   ├── rfdetr*/                    # RF-DETR and inference-analysis overlays
 │   └── cu128/                      # Legacy independent CUDA 12.8 uv project
 │       ├── pyproject.toml
 │       └── uv.lock
@@ -74,6 +76,7 @@ ego_detection/
 │   ├── submission.py               # Kaggle CSV export and validation
 │   └── experiment.py               # Run preparation, training, inference, evaluation
 ├── tests/test_stage1.py
+├── research/                       # RF-DETR inference workflow and source archive
 └── outputs/                         # Dated pipeline runs; ignored by Git
 ```
 
@@ -145,6 +148,38 @@ and match the supplied version combination.
 MMCV compilation and actual multi-GPU training must be checked on the Linux
 server; they have not been validated on this macOS workstation.
 Each experiment records `uv pip freeze` in `environment-lock.txt`.
+
+### Reproduction code, auxiliary environments and artifact sync
+
+Maintained training, inference and postprocessing code lives outside `outputs/`.
+See [research workflows](research/README.md) for RF-DETR training, frozen
+inference search and the deduplicated historical source archive, and
+[environment definitions](environments/README.md) for exact runtime pins.
+Install auxiliary environments under `.venvs/`; preserve `.venv` as the root
+CUDA/development environment. Saved `outputs/**/config.*`, manifests and
+fingerprints remain the evidence for historical experiments.
+
+Manually preview or perform the server-to-local artifact sync:
+
+```bash
+uv run --no-sync python scripts/sync_outputs.py --lightweight --include-external
+uv run --no-sync python scripts/sync_outputs.py --apply --lightweight --include-external
+```
+
+Every transfer excludes `*.pt*` by default. The lightweight mode also skips
+`.ckpt` and other model binaries, installed environments and derived image data;
+it copies configurations, logs, metrics, predictions and reports. Local-only
+files are preserved and overwritten files are backed up under
+`outputs/maintenance/`. Incomplete transfers stay in `.rsync-partial/`.
+External RF-DETR stores are mirrored into `outputs/external/`.
+`outputs/` stays ignored by Git. Use `--checksum` to compare file contents.
+Full `.pt*` transfers require the explicit `--include-weights` option.
+
+Compare local CSV predictions with
+`uv run --no-sync python scripts/compare_submissions.py A.csv B.csv`.
+Diagnostic metrics require explicit `--metrics --labels PATH`; competition test
+metadata contains no ground-truth labels. `scripts/organize.py` now exports
+validated CSV headers and metadata image order through the canonical exporter.
 
 ### Train the course ten classes on the full original EgoObjects source
 
