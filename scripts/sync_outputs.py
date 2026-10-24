@@ -7,13 +7,46 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
 import time
+import uuid
 
 from ego_detection.artifacts import write_json
-from ego_detection.paths import PROJECT_ROOT
+from ego_detection.paths import PROJECT_ROOT, relocate
+
+
+def relocate_links(outputs, root=PROJECT_ROOT, *, lightweight=False):
+    """Repair imported project/external links while preserving metadata bytes."""
+    changed = []
+    pending = [Path(outputs)]
+    while pending:
+        folder = pending.pop()
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                if entry.name in {"maintenance", "__pycache__", ".rsync-partial"} or entry.name.startswith(".venv"):
+                    continue
+                if lightweight and entry.name in {"images", "labels", "derived_data", "processed_images", "dataset"}:
+                    continue
+                path = Path(entry.path)
+                if entry.is_symlink():
+                    target = os.readlink(path)
+                    mapped = relocate(target, root)
+                    if mapped == target:
+                        continue
+                    temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.link")
+                    try:
+                        temporary.symlink_to(os.path.relpath(mapped, path.parent))
+                        os.replace(temporary, path)
+                    finally:
+                        temporary.unlink(missing_ok=True)
+                    changed.append({"path": str(path), "original_target": target,
+                                    "mapped_target": mapped})
+                elif entry.is_dir(follow_symlinks=False):
+                    pending.append(path)
+    return changed
 
 
 def command(remote, source, destination, backup, *, apply=False, checksum=False, lightweight=False, include_weights=False):
@@ -79,6 +112,8 @@ def main():
     # Separate sources have separate destinations; the main transfer excludes external/.
     with ThreadPoolExecutor(max_workers=3) as pool:
         codes = list(pool.map(transfer, range(len(commands))))
+    if args.apply and all(code == 0 for code in codes):
+        write_json(audit / "link_relocations.json", relocate_links(outputs, lightweight=args.lightweight))
     write_json(audit / "result.json", {"exit_codes": codes,
                "status": "completed" if all(code == 0 for code in codes) else "failed"})
     print(f"{'Sync' if args.apply else 'Preview'} logs: {audit}")

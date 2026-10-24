@@ -58,7 +58,7 @@
 
     export PATH=/home/sujunhang/.local/bin:$PATH
     export PYTHONPATH=scripts:src
-    outputs/analysis/four_seed_wbf_20261022_env/bin/python \
+    .venvs/analysis/bin/python \
       scripts/run_strategy_exploration.py --through 4
 
 最终配方在读取新测试预测之前写 frozen_final_recipe.json。

@@ -3189,3 +3189,25 @@ class CompletedExportAuditTests(unittest.TestCase):
                 self.assertEqual(runner.run_all(4)['status'],'completed')
             status.assert_not_called()
             self.assertEqual({str(p):p.read_bytes() for p in root.rglob('*') if p.is_file()},before)
+
+
+class ArtifactLinkRelocationTests(unittest.TestCase):
+    def test_imported_external_and_project_links_become_local(self):
+        import os
+        script=Path(__file__).resolve().parents[1]/'scripts/sync_outputs.py'
+        spec=importlib.util.spec_from_file_location('sync_links_test',script)
+        module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory).resolve();outputs=root/'outputs';outputs.mkdir()
+            project_file=root/'resource/data/test.json';project_file.parent.mkdir(parents=True);project_file.write_text('{}')
+            external=outputs/'external/inference_optimization/run';external.mkdir(parents=True)
+            (outputs/'metadata').symlink_to('/home/sujunhang/ego_detection/resource/data/test.json')
+            (outputs/'artifacts').symlink_to('/mnt/public/sujunhang/ego_detection/inference_optimization/run')
+            (outputs/'relative').symlink_to('metadata')
+            changes=module.relocate_links(outputs,root)
+            self.assertEqual(len(changes),2)
+            self.assertEqual((outputs/'metadata').resolve(),project_file)
+            self.assertEqual((outputs/'artifacts').resolve(),external)
+            self.assertFalse(os.path.isabs(os.readlink(outputs/'metadata')))
+            self.assertEqual((outputs/'relative').resolve(),project_file)
+            self.assertEqual(module.relocate_links(outputs,root),[])

@@ -117,7 +117,8 @@ def infer_view(name, split, size, flip, conf, cap, output):
     data = read(metadata)
     image_info = {im["id"]: im for im in data["images"]}
     source_map = read(run / "image_map.json")
-    paths = [(p, entry["image_id"]) for p, entry in source_map.items() if entry["split"] == split]
+    paths = [(str(project_path(p, ROOT)), entry["image_id"]) for p, entry in source_map.items()
+             if entry["split"] == split]
     require(set(i for _, i in paths) == set(image_info), 'validation failed at scripts/strategy_exploration.py:121')
     fingerprints = read(run / "dataset_fingerprint.json")
     require(sha(metadata) == fingerprints[f"{split}.json"], 'validation failed at scripts/strategy_exploration.py:123')
